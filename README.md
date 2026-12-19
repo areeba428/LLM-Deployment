@@ -68,7 +68,7 @@ one GPU step and runs on Google Colab.
 - [x] Phase 0: environment setup (Docker Engine in WSL, kubectl, Minikube)
 - [x] Phase 1: menu PDF + facts JSON
 - [x] Task 1: repository setup
-- [ ] Task 2: application
+- [x] Task 2: application (Streamlit, ingestion, retrieval + refusal gate, metrics, tests)
 - [ ] Task 3: MLflow (dataset, LoRA, registry, serving)
 - [ ] Task 4: Docker / Compose
 - [ ] Task 5: Jenkins
@@ -116,15 +116,54 @@ python3 -m venv .venv
 cp .env.example .env    # then edit; .env is git-ignored
 ```
 
-### 4. Run locally with Docker Compose
+### 4. Run the app locally (development, without Docker Compose)
+
+```bash
+# App dependencies: CPU-only torch first, from the PyTorch CPU index (avoids multi-GB CUDA wheels)
+.venv/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.16.0
+.venv/bin/pip install --no-cache-dir -r app/requirements.txt -r requirements-dev.txt
+
+# ChromaDB server (throwaway dev container; Compose/K8s use persistent volumes)
+docker run -d --rm --name llm-chroma-dev -m 512m -p 8000:8000 chromadb/chroma:1.5.9
+
+# Index the PDF (parse -> chunk with page numbers -> embed -> ChromaDB)
+CHROMA_HOST=localhost .venv/bin/python -m app.ingest          # add --dry-run to just print the chunks
+
+# GUI on http://localhost:8501 (open it in your Windows browser; WSL forwards localhost)
+CHROMA_HOST=localhost .venv/bin/streamlit run app/streamlit_app.py
+# Prometheus metrics: http://localhost:9100/metrics (available after the first page load)
+```
+
+Until model serving exists (Task 3), answers show "model unavailable" plus the retrieved passages;
+refusals of out-of-scope questions already work, because they never call the model.
+
+**Tests**
+
+```bash
+.venv/bin/pytest -m "not model"     # fast unit tests, no downloads
+.venv/bin/pytest                    # also the in-scope/out-of-scope tests with the real embedding model
+.venv/bin/python scripts/calibrate_threshold.py    # similarity scores for picking SIMILARITY_THRESHOLD
+```
+
+**How refusal works.** Two layers:
+1. *Retrieval gate (no LLM call):* refuse when the best chunk's cosine similarity is below
+   `SIMILARITY_THRESHOLD` (0.35). Calibration: in-scope questions score about 0.46-0.75 and
+   out-of-domain ones 0.07-0.25. Between `KEYWORD_FLOOR` (0.15) and the threshold, a distinctive
+   question word found verbatim in a retrieved chunk still reaches the LLM. This rescues names the
+   embedding model doesn't know, e.g. "Do you accept JazzCash?" scores 0.23.
+2. *Grounded prompt:* on-topic questions about things not on the menu ("Do you serve sushi?" scores
+   0.385) pass the gate, so the model is instructed, and fine-tuned in Task 3, to reply with the
+   exact refusal sentence when the context lacks the answer.
+
+### 5. Run locally with Docker Compose
 
 _Added in Task 4._
 
-### 5. Deploy to Minikube
+### 6. Deploy to Minikube
 
 _Added in Task 6._
 
-### 6. Monitoring
+### 7. Monitoring
 
 _Added in Task 7._
 
@@ -151,6 +190,10 @@ The whole project is budgeted at about 30 GB.
 | `permission denied ... /var/run/docker.sock` | Your session predates being added to the `docker` group. Run `wsl --terminate llm` in PowerShell and reopen. Opening a new terminal tab is not enough. |
 | Docker daemon not running in WSL | Check that `/etc/wsl.conf` has `[boot] systemd=true`, then `sudo systemctl enable --now docker`. |
 | GitHub download returns 403 | Use the apt, PyPI, Docker Hub or Hugging Face equivalent; the setup script avoids GitHub. |
+| `pip install` extremely slow | PyPI's CDN can be very slow on this network (measured 0.06-0.13 MB/s, while Hugging Face gave 1.6 MB/s). Let it run, use `--no-cache-dir`, and rely on Docker layer caching so packages are downloaded once. |
+| "You are sending unauthenticated requests to the HF Hub" | Harmless warning. Optionally set `HF_TOKEN` in `.env` for higher rate limits. Set `HF_HUB_OFFLINE=1` once models are cached. |
+| Streamlit sidebar: "Model serving" red | Expected until Task 3 serving is running; check `MLFLOW_SERVING_URL`. |
+| Every question is refused | Has the PDF been indexed (`python -m app.ingest`)? Check the chunk count in the sidebar and `SIMILARITY_THRESHOLD`. |
 | Menu PDF has 6 pages | Content overflowed a page (page 4 is nearly full). Shorten text or adjust styles in `scripts/generate_menu_pdf.py`, then rerun the verifier. |
 
 _More entries (memory limits, slow CPU inference, loading images into Minikube) are added with the tasks they relate to._

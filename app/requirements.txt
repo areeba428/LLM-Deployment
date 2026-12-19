@@ -1,0 +1,12 @@
+# Runtime dependencies of the Streamlit RAG app (pinned).
+# torch is NOT listed here on purpose: install the CPU-only wheel first, from the
+# PyTorch CPU index, so pip never pulls the multi-GB CUDA build:
+#   pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.16.0
+streamlit==1.68.0
+chromadb-client==1.5.9          # thin HTTP-only client (server runs as chromadb/chroma:1.5.9)
+sentence-transformers==6.3.0
+transformers==5.27.1
+pymupdf==2.3
+prometheus-client==0.27.0
+requests==2.34.2
+numpy==2.5.5

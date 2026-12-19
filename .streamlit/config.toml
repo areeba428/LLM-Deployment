@@ -1,0 +1,6 @@
+# Project-wide Streamlit settings (read when streamlit is started from the repo root).
+[server]
+headless = true              # no "enter your email" prompt, don't try to open a browser (WSL/Docker)
+
+[browser]
+gatherUsageStats = false     # no telemetry
