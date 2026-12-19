@@ -1,0 +1,174 @@
+# Saffron Table: local stack with Docker Compose.
+#
+#   scripts/build_images.sh                                         # build images (base first)
+#   docker compose -f docker/docker-compose.yml --env-file .env up -d
+#   open http://localhost:8501   (MLflow UI: http://localhost:5000)
+#
+# Start-up order (enforced with healthchecks + one-shot jobs):
+#   chromadb ──healthy──► ingest (index PDF, exits 0) ──► app
+#   (MLflow rejects unknown Host headers: in-network names must be listed in --allowed-hosts)
+#   mlflow ──healthy──► model-register (registers once, exits 0) ──► model-serving ──► model-wrapper ──► app
+#
+# Models are NOT inside any image: the host folder models/hf_cache (Qwen + MiniLM, ~3 GB, downloaded once)
+# is mounted read-only into the containers that need it. The LoRA adapter is mounted from mlflow/adapter.
+# Memory limits are sized for a ~10 GB WSL VM (model-serving measured at ~3.7 GB resident).
+
+name: saffron
+
+x-hf-cache: &hf-cache
+  type: bind
+  source: ../models/hf_cache
+  target: /models/hf_cache
+  read_only: true
+
+x-common-env: &common-env
+  HF_HOME: /models/hf_cache
+  HF_HUB_OFFLINE: "1"            # everything is already in the mounted cache
+  TRANSFORMERS_OFFLINE: "1"
+
+services:
+  chromadb:
+    image: chromadb/chroma:1.5.9
+    volumes: [chroma_data:/data]
+    ports: ["8000:8000"]
+    healthcheck:
+      # the image has bash but no curl/wget: use bash's /dev/tcp
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8000 && printf 'GET /api/v2/heartbeat HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q heartbeat <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits: {cpus: "1", memory: 512m}
+    networks: [llm-net]
+
+  mlflow:
+    image: ${DOCKERHUB_USERNAME:-areeba428}/saffron-mlflow:${IMAGE_TAG:-latest}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.mlflow
+      args: {BASE_IMAGE: "${DOCKERHUB_USERNAME:-areeba428}/saffron-base:${IMAGE_TAG:-latest}"}
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --artifacts-destination /mlflow/artifacts
+      --workers 2
+      --allowed-hosts mlflow,mlflow:5000,localhost,localhost:5000,127.0.0.1,127.0.0.1:5000
+    environment:
+      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"   # no GenAI job workers (saves ~1.7 GB RAM)
+    volumes: [mlflow_data:/mlflow]
+    ports: ["5000:5000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    deploy:
+      resources:
+        limits: {cpus: "1", memory: 1g}
+    networks: [llm-net]
+
+  model-register:          # one-shot: registers qwen-restaurant-assistant@production if it doesn't exist yet
+    image: ${DOCKERHUB_USERNAME:-areeba428}/saffron-mlflow:${IMAGE_TAG:-latest}
+    command: ["python", "/workspace/mlflow/register_model.py", "--if-missing"]
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+    volumes:
+      # LoRA adapter from Colab. If the folder is empty, the BASE model is registered (fallback).
+      - {type: bind, source: ../mlflow/adapter, target: /workspace/mlflow/adapter, read_only: true}
+    depends_on:
+      mlflow: {condition: service_healthy}
+    restart: "no"
+    deploy:
+      resources:
+        limits: {cpus: "1", memory: 512m}
+    networks: [llm-net]
+
+  model-serving:
+    image: ${DOCKERHUB_USERNAME:-areeba428}/saffron-mlflow:${IMAGE_TAG:-latest}
+    command: >
+      mlflow models serve -m models:/${REGISTERED_MODEL_NAME:-qwen-restaurant-assistant}@${MODEL_ALIAS:-production}
+      --env-manager local --host 0.0.0.0 --port 5001 --workers 1
+    environment:
+      <<: *common-env
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      QUANTIZATION: ${QUANTIZATION:-int8}
+      MLFLOW_SCORING_SERVER_REQUEST_TIMEOUT: "600"
+    volumes: [*hf-cache]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5001/ping', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 300s      # model load + int8 quantization takes ~1-2 min on CPU
+    depends_on:
+      model-register: {condition: service_completed_successfully}
+    deploy:
+      resources:
+        limits: {cpus: "4", memory: 5g}
+    networks: [llm-net]
+
+  model-wrapper:           # FastAPI sidecar: proxies /invocations and exposes Prometheus /metrics
+    image: ${DOCKERHUB_USERNAME:-areeba428}/saffron-wrapper:${IMAGE_TAG:-latest}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.wrapper
+      args: {BASE_IMAGE: "${DOCKERHUB_USERNAME:-areeba428}/saffron-base:${IMAGE_TAG:-latest}"}
+    environment:
+      UPSTREAM_URL: http://model-serving:5001
+      UPSTREAM_TIMEOUT_SECONDS: "300"
+    ports: ["8080:8080"]
+    depends_on:
+      model-serving: {condition: service_started}
+    deploy:
+      resources:
+        limits: {cpus: "0.5", memory: 256m}
+    networks: [llm-net]
+
+  ingest:                  # one-shot: PDF -> chunks -> embeddings -> ChromaDB (rebuilds the collection)
+    image: ${DOCKERHUB_USERNAME:-areeba428}/saffron-app:${IMAGE_TAG:-latest}
+    command: ["python", "-m", "app.ingest"]
+    env_file: [{path: ../.env, required: false}]
+    environment:
+      <<: *common-env
+      CHROMA_HOST: chromadb
+      CHROMA_PORT: "8000"
+    volumes: [*hf-cache]
+    depends_on:
+      chromadb: {condition: service_healthy}
+    restart: "no"
+    deploy:
+      resources:
+        limits: {cpus: "1", memory: 1g}
+    networks: [llm-net]
+
+  app:
+    image: ${DOCKERHUB_USERNAME:-areeba428}/saffron-app:${IMAGE_TAG:-latest}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.app
+      args: {BASE_IMAGE: "${DOCKERHUB_USERNAME:-areeba428}/saffron-base:${IMAGE_TAG:-latest}"}
+    env_file: [{path: ../.env, required: false}]
+    environment:
+      <<: *common-env
+      CHROMA_HOST: chromadb
+      CHROMA_PORT: "8000"
+      MLFLOW_SERVING_URL: http://model-wrapper:8080/invocations
+      APP_METRICS_PORT: "9100"
+    volumes: [*hf-cache]
+    ports: ["8501:8501", "9100:9100"]
+    depends_on:
+      ingest: {condition: service_completed_successfully}
+      model-wrapper: {condition: service_started}
+    deploy:
+      resources:
+        limits: {cpus: "1", memory: 1536m}
+    networks: [llm-net]
+
+volumes:
+  chroma_data:
+  mlflow_data:
+
+networks:
+  llm-net:

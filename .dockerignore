@@ -1,0 +1,17 @@
+# Keep the build context small: no venv, models, MLflow data, git history or secrets.
+.git
+.venv
+venv
+models
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.env
+.env.*
+mlflow/mlflow.db
+mlflow/mlartifacts
+mlflow/mlruns
+mlflow/adapter
+notebooks
+*.zip
+jenkins_home

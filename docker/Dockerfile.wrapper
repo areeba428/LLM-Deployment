@@ -1,0 +1,20 @@
+# syntax=docker/dockerfile:1
+# FastAPI metrics sidecar in front of MLflow model serving. Built on the shared base so it adds only ~15 MB.
+ARG BASE_IMAGE=areeba428/saffron-base:latest
+
+FROM ${BASE_IMAGE} AS build
+USER root
+COPY mlflow/wrapper/requirements.txt /tmp/requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip \
+    grep -vE '^prometheus-client==' /tmp/requirements.txt > /tmp/req.txt \
+ && pip install --prefix=/opt/extra -r /tmp/req.txt
+
+FROM ${BASE_IMAGE}
+ENV PYTHONPATH=/opt/extra/lib/python3.12/site-packages \
+    PATH=/opt/extra/bin:/opt/venv/bin:/usr/local/bin:/usr/bin:/bin
+COPY --from=build /opt/extra /opt/extra
+COPY --chown=app:app mlflow/wrapper/main.py /workspace/wrapper/main.py
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8080/metrics', timeout=4)"
+CMD ["uvicorn", "main:app", "--app-dir", "/workspace/wrapper", "--host", "0.0.0.0", "--port", "8080"]

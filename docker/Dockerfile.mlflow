@@ -1,0 +1,29 @@
+# syntax=docker/dockerfile:1
+# MLflow image, used for BOTH the tracking server/registry and `mlflow models serve` (CPU, int8).
+ARG BASE_IMAGE=areeba428/saffron-base:latest
+
+FROM ${BASE_IMAGE} AS build
+USER root
+COPY mlflow/requirements.txt /tmp/requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip \
+    grep -vE '^transformers==' /tmp/requirements.txt > /tmp/req.txt \
+ && pip install --prefix=/opt/extra -r /tmp/req.txt
+
+FROM ${BASE_IMAGE}
+ENV PYTHONPATH=/opt/extra/lib/python3.12/site-packages \
+    PATH=/opt/extra/bin:/opt/venv/bin:/usr/local/bin:/usr/bin:/bin \
+    MLFLOW_DISABLE_AGENT_HINT=1 \
+    # MLflow 3.x starts a job runner + 8 "huey" worker processes (~220 MB each) for GenAI evaluation jobs;
+    # not used here. Disabled: tracking server idles at ~590 MB with 2 workers instead of 1.4 GB+ (OOMKilled at 1 GB).
+    MLFLOW_SERVER_ENABLE_JOB_EXECUTION=false \
+    QUANTIZATION=int8 \
+    MLFLOW_SCORING_SERVER_REQUEST_TIMEOUT=600
+COPY --from=build /opt/extra /opt/extra
+# Code needed to (re)register the model; the adapter itself is mounted at runtime (not baked in).
+COPY --chown=app:app mlflow/qwen_pyfunc.py mlflow/register_model.py /workspace/mlflow/
+# Tracking data dir: a named volume mounted here inherits this ownership, so the non-root user can write.
+USER root
+RUN mkdir -p /mlflow/artifacts && chown -R app:app /mlflow
+USER app
+EXPOSE 5000 5001
+CMD ["mlflow", "server", "--host", "0.0.0.0", "--port", "5000"]

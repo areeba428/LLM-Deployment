@@ -53,12 +53,21 @@ def log_training_summary(summary_path: Path) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--base-only", action="store_true")
+    ap.add_argument("--if-missing", action="store_true",
+                    help="do nothing if the alias already exists (idempotent start-up job in compose/k8s)")
     ap.add_argument("--name", default=os.getenv("REGISTERED_MODEL_NAME", "qwen-restaurant-assistant"))
     ap.add_argument("--alias", default=os.getenv("MODEL_ALIAS", "production"))
     ap.add_argument("--base-model", default=os.getenv("BASE_MODEL_ID", "Qwen/Qwen2.5-1.5B-Instruct"))
     args = ap.parse_args()
 
     mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "http://localhost:5000"))
+    if args.if_missing:
+        try:
+            v = MlflowClient().get_model_version_by_alias(args.name, args.alias)
+            print(f"{args.name}@{args.alias} already exists (version {v.version}); nothing to do.")
+            return
+        except mlflow.exceptions.MlflowException:
+            pass  # not registered yet -> register below
     mlflow.set_experiment("saffron-lora")
 
     use_adapter = adapter_present() and not args.base_only

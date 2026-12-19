@@ -1,0 +1,32 @@
+# syntax=docker/dockerfile:1
+# Shared base image: Python 3.12 slim + CPU-only PyTorch + common libraries, non-root user.
+# Every service image builds FROM this one, so the ~1 GB torch layer is stored ONCE on disk and reused.
+#
+#   docker build -f docker/Dockerfile.base -t areeba428/saffron-base:latest .
+
+# ---------- stage 1: build the virtualenv ----------
+FROM python:3.12-slim AS builder
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1
+RUN python -m venv /opt/venv
+ENV PATH=/opt/venv/bin:$PATH
+COPY docker/requirements-base.txt /tmp/
+# BuildKit cache mount: downloads are cached OUTSIDE the image (PyPI is very slow on this network), so rebuilds
+# don't re-download, and the image itself contains no pip cache. `docker builder prune` clears it.
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --index-url https://download.pytorch.org/whl/cpu torch==2.16.0 \
+ && pip install -r /tmp/requirements-base.txt
+
+# ---------- stage 2: runtime ----------
+FROM python:3.12-slim
+ENV PATH=/opt/venv/bin:$PATH \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    HF_HOME=/models/hf_cache
+COPY --from=builder /opt/venv /opt/venv
+# Same UID as the WSL user, so bind-mounted folders (model cache, adapter) are readable without chmod.
+RUN useradd --uid 1000 --create-home --shell /usr/sbin/nologin app \
+ && mkdir -p /models/hf_cache /workspace && chown -R app:app /models /workspace
+WORKDIR /workspace
+USER app

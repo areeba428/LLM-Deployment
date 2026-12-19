@@ -70,7 +70,7 @@ one GPU step and runs on Google Colab.
 - [x] Task 1: repository setup
 - [x] Task 2: application (Streamlit, ingestion, retrieval + refusal gate, metrics, tests)
 - [x] Task 3: MLflow (dataset, Colab LoRA, tracking, registry, int8 CPU serving, metrics wrapper)
-- [ ] Task 4: Docker / Compose
+- [x] Task 4: Docker / Compose
 - [ ] Task 5: Jenkins
 - [ ] Task 6: Kubernetes (Minikube)
 - [ ] Task 7: Monitoring
@@ -241,7 +241,96 @@ curl -s localhost:8080/metrics | grep ^model_
 
 ### 6. Run locally with Docker Compose
 
-_Added in Task 4._
+Seven services on one network (`llm-net`), all built from one shared base image:
+
+| Service | Image | Role | Limits |
+|---|---|---|---|
+| `chromadb` | `chromadb/chroma:1.5.9` | vector store, data in volume `chroma_data` | 1 CPU / 512 MB |
+| `mlflow` | `saffron-mlflow` | tracking server + model registry (sqlite + artifacts in volume `mlflow_data`) | 1 CPU / 1 GB |
+| `model-register` | `saffron-mlflow` | one-shot: registers base + LoRA adapter as `qwen-restaurant-assistant@production` (skipped if the alias exists) | 512 MB |
+| `model-serving` | `saffron-mlflow` | `mlflow models serve` of `@production`, int8, port 5001 (internal) | 4 CPU / 5 GB |
+| `model-wrapper` | `saffron-wrapper` | FastAPI proxy in front of serving: `/invocations`, `/health`, Prometheus `/metrics` | 0.5 CPU / 256 MB |
+| `ingest` | `saffron-app` | one-shot: chunks the PDF and loads ChromaDB | 1 GB |
+| `app` | `saffron-app` | Streamlit UI (8501) + app metrics (9100) | 1 CPU / 1.5 GB |
+
+The Hugging Face cache (`models/hf_cache`: Qwen + MiniLM, about 3 GB) is **bind-mounted
+read-only** into every container that needs it, with `HF_HUB_OFFLINE=1`. No model is
+baked into an image and nothing is downloaded at runtime.
+
+```bash
+cd ~/LLM-Deployment
+scripts/check_disk.sh                       # wants >= 8 GB free before building
+scripts/build_images.sh                     # base, app, mlflow, wrapper (TAG=latest by default)
+docker compose -f docker/docker-compose.yml --env-file .env up -d
+docker compose -f docker/docker-compose.yml ps        # wait until model-serving is "healthy" (~1 min)
+```
+
+Open from Windows: http://localhost:8501 (Streamlit), http://localhost:5000 (MLflow UI),
+http://localhost:8080/metrics (model metrics), http://localhost:9100/metrics (app metrics).
+WSL2 forwards `localhost` ports to Windows automatically.
+
+Quick checks:
+
+```bash
+docker compose -f docker/docker-compose.yml logs model-register     # "Registered ... version 1" or "already registered"
+docker compose -f docker/docker-compose.yml logs model-serving | grep Loaded   # "(lora, int8) in ~50s"
+curl -s localhost:8080/health
+docker stats --no-stream
+```
+
+Stop with `docker compose -f docker/docker-compose.yml down` (keeps volumes). Add `-v` to also
+delete the ChromaDB index and the compose MLflow registry; both are rebuilt on the next `up`.
+
+**Measured (this machine)**
+
+| Item | Value |
+|---|---|
+| `saffron-base` | 2.22 GB (Python 3.12 slim + CPU torch + transformers) |
+| `saffron-wrapper` / `saffron-mlflow` / `saffron-app` | 2.23 / 2.90 / 3.03 GB, but they share the base layers: `docker system df` shows **4.5 GB for all images** |
+| Build cache after the first build | 6.9 GB (run `scripts/cleanup.sh`; pip downloads stay in the BuildKit cache mount only if you keep it) |
+| model-serving memory | peak ~4.7 GB of the 5 GB limit while loading (includes page cache), ~3.8 GB steady |
+| MLflow server memory | ~600 MB with 2 workers |
+| Latency | 14-35 s per answer on 4 CPU threads |
+
+**Design notes and trade-offs**
+
+- *One base image, multi-stage:* each service image installs only its extras with
+  `pip install --prefix=/opt/extra` in a build stage and copies that folder onto the base, so
+  the ~2.2 GB torch layer is stored once.
+- *MLflow 3.x server hardening:* the server rejects requests whose `Host` header is not
+  allowed ("Invalid Host header - possible DNS rebinding attack"), so compose passes
+  `--allowed-hosts mlflow,mlflow:5000,localhost,...`. MLflow 3 also starts a background job
+  runner (huey consumers, ~200 MB each), which caused an OOM kill at 1 GB. It is disabled
+  with `MLFLOW_SERVER_ENABLE_JOB_EXECUTION=false`; we do not use MLflow jobs.
+- *Two registries:* the compose stack has its own MLflow registry (volume `mlflow_data`),
+  separate from the host one in `mlflow/mlflow.db`. `model-register` fills it from
+  `mlflow/adapter/` on the first `up`.
+- *int8 is fragile on near-ties (found in testing):* "What time do you open on Friday?"
+  is in the training set, and bf16 + LoRA answers it correctly. With int8 the answer
+  depends on the CPU thread count: 2 and 4 threads give "2:00 PM", while 3 threads (the
+  container default; torch uses physical cores) and 6 threads answer with the
+  weekend-breakfast hours. Same prompt, same weights; only the order of the int8 sums
+  changes, and greedy decoding flips between two near-equal next tokens. Pinning a thread
+  count would fix this one question by luck, not make int8 robust, so it is left at the
+  default and reported here.
+- *Measured end to end in Compose (full pipeline: retrieval gate + int8 LoRA + grounding
+  check) on the 26-question eval set:* **21/26 correct** (16/20 answers, 5/6 refusals).
+
+  | Question | Compose (int8) | Colab (bf16 LoRA) | Cause |
+  |---|---|---|---|
+  | Is the Chana Masala vegetarian? | "No, ... non-vegetarian" (wrong) | "vegan" (right) | int8 |
+  | Do you cater weddings? | refused (wrong) | answered | int8 |
+  | How far in advance must catering be booked? | right fact, cites Page 1 instead of 5 | right | int8 |
+  | Allergens in Mutton Yakhni Shorba? | "gluten" (it has none) | same error | LoRA |
+  | Calories in Gulab Jamun? (not in menu) | invents "180 calories" | invents "800" | LoRA; grounding check only catches "we don't serve X" claims |
+
+  So int8 costs about 3 of 26 compared with bf16. The allergen and dietary mistakes are the
+  serious ones for a restaurant: **do not rely on this assistant for allergy information**
+  (the menu itself tells guests to ask staff). Possible fixes, not yet done: answer
+  allergen/dietary questions straight from `data/menu_facts.json`, add more "contains none"
+  and numeric-refusal examples to the LoRA dataset, or serve bf16 if RAM allows.
+- *Startup order:* `depends_on` with `service_healthy` / `service_completed_successfully`
+  runs mlflow, then register, then serving; and chromadb, then ingest, then app.
 
 ### 7. Deploy to Minikube
 
@@ -278,6 +367,8 @@ The whole project is budgeted at about 30 GB.
 | "You are sending unauthenticated requests to the HF Hub" | Harmless warning. Optionally set `HF_TOKEN` in `.env` for higher rate limits. Set `HF_HUB_OFFLINE=1` once models are cached. |
 | Streamlit sidebar: "Model serving" red | Expected until Task 3 serving is running; check `MLFLOW_SERVING_URL`. |
 | Every question is refused | Has the PDF been indexed (`python -m app.ingest`)? Check the chunk count in the sidebar and `SIMILARITY_THRESHOLD`. |
+| Compose service `Exited (137)` / OOMKilled | Check `docker stats`; raise its `mem_limit` in `docker/docker-compose.yml`. model-serving needs ~5 GB; close other memory-heavy programs or give WSL more RAM in `.wslconfig`. |
+| `Invalid Host header` from MLflow | Add the hostname you use to `--allowed-hosts` of the mlflow server command. |
 | Menu PDF has 6 pages | Content overflowed a page (page 4 is nearly full). Shorten text or adjust styles in `scripts/generate_menu_pdf.py`, then rerun the verifier. |
 
 _More entries (memory limits, slow CPU inference, loading images into Minikube) are added with the tasks they relate to._
