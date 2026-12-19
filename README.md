@@ -369,6 +369,15 @@ docker compose -f jenkins/docker-compose.yml --env-file .env up -d --build
 docker logs -f jenkins                # wait for "Jenkins is fully up and running", then Ctrl+C
 ```
 
+Stop it (job, history and credentials stay in the `jenkins_home` volume):
+
+```bash
+docker compose -f jenkins/docker-compose.yml --env-file .env down
+```
+
+Always pass `--env-file .env`: Compose otherwise looks for `.env` next to the compose file and
+stops with "required variable JENKINS_ADMIN_PASSWORD is missing a value".
+
 Open http://localhost:8090 in Windows and log in with `JENKINS_ADMIN_USER` /
 `JENKINS_ADMIN_PASSWORD` from `.env`. The job `saffron-table` already exists.
 
