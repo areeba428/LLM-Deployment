@@ -1,0 +1,16 @@
+# Apply everything:  kubectl apply -k k8s/      (images default to :latest)
+# The pipeline deploys a specific build with scripts/deploy_k8s.sh <TAG>.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: saffron
+resources:
+  - 00-namespace.yaml
+  - 01-config.yaml
+  - 10-chromadb.yaml
+  - 20-mlflow.yaml
+  - 30-model-register-job.yaml
+  - 40-model-serving.yaml
+  - 50-model-wrapper.yaml
+  - 60-ingest-job.yaml
+  - 70-app.yaml
+# secret.example.yaml is deliberately NOT listed (see the file).

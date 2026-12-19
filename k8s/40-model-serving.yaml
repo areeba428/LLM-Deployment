@@ -1,0 +1,73 @@
+# Qwen2.5-1.5B + LoRA served by `mlflow models serve` from the registry alias, int8 on CPU.
+# Base weights come from the shared read-only HF cache on the host (no copy in the image or PVC).
+# Measured: ~50 s to load, ~3.8 GB resident, 10-30 s per answer on 3 CPUs.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: model-serving
+  labels: {app.kubernetes.io/name: model-serving, app.kubernetes.io/part-of: saffron-table}
+spec:
+  replicas: 1
+  # Recreate, not RollingUpdate: two model pods (~4 GB each) can never fit in the 6 GB node at once.
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app.kubernetes.io/name: model-serving}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: model-serving, app.kubernetes.io/part-of: saffron-table}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 1000}
+      initContainers:
+        # Wait until the model-register Job has created the alias, instead of crash-looping.
+        - name: wait-for-model
+          image: areeba428/saffron-mlflow:latest
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-c", "import os, time\nfrom mlflow import MlflowClient\nn, a = os.environ['REGISTERED_MODEL_NAME'], os.environ['MODEL_ALIAS']\nwhile True:\n  try:\n    v = MlflowClient().get_model_version_by_alias(n, a); print(f'{n}@{a} = version {v.version}'); break\n  except Exception as e:\n    print('waiting for registered model:', str(e)[:120], flush=True); time.sleep(5)"]
+          envFrom: [{configMapRef: {name: saffron-config}}]
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 384Mi}
+      containers:
+        - name: model-serving
+          image: areeba428/saffron-mlflow:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - exec mlflow models serve -m "models:/${REGISTERED_MODEL_NAME}@${MODEL_ALIAS}" --env-manager local --host 0.0.0.0 --port 5001 --workers 1
+          envFrom:
+            - configMapRef: {name: saffron-config}
+            - secretRef: {name: saffron-secrets, optional: true}
+          env:
+            - {name: MLFLOW_SCORING_SERVER_REQUEST_TIMEOUT, value: "600"}
+          ports: [{name: http, containerPort: 5001}]
+          volumeMounts:
+            - {name: hf-cache, mountPath: /models/hf_cache, readOnly: true}
+          resources:
+            requests: {cpu: 1500m, memory: 3328Mi}
+            limits: {cpu: "3", memory: 4608Mi}
+          # /ping answers only after the model is loaded (~1 min, up to 10 min allowed).
+          startupProbe:
+            httpGet: {path: /ping, port: http}
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /ping, port: http}
+            periodSeconds: 15
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {path: /ping, port: http}
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 4        # generation is CPU-heavy; don't kill a busy pod too fast
+      volumes:
+        - name: hf-cache
+          hostPath: {path: /llm-repo/models/hf_cache, type: Directory}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: model-serving
+  labels: {app.kubernetes.io/name: model-serving, app.kubernetes.io/part-of: saffron-table}
+spec:
+  selector: {app.kubernetes.io/name: model-serving}
+  ports: [{name: http, port: 5001, targetPort: http}]

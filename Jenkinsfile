@@ -23,8 +23,8 @@ pipeline {
   parameters {
     booleanParam(name: 'PUSH', defaultValue: true,
       description: 'Push the images to Docker Hub (needs the dockerhub-creds credential).')
-    booleanParam(name: 'DEPLOY', defaultValue: false,
-      description: 'Deploy to the Minikube "llm" profile (needs Task 6 and the kubeconfig-llm credential).')
+    booleanParam(name: 'DEPLOY', defaultValue: true,
+      description: 'Deploy to the Minikube "llm" profile (needs it running and the kubeconfig-llm credential).')
   }
 
   environment {

@@ -1,0 +1,58 @@
+# Streamlit RAG UI. NodePort 30851; from Windows use `minikube service` or port-forward (README).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app
+  labels: {app.kubernetes.io/name: app, app.kubernetes.io/part-of: saffron-table}
+spec:
+  replicas: 1
+  # Recreate: a second app pod during a rolling update (~0.7 GB with the embedding model) next to
+  # the model server could push the 6 GB node into OOM. A few seconds of downtime is the trade-off.
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app.kubernetes.io/name: app}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: app, app.kubernetes.io/part-of: saffron-table}
+      annotations:          # read by Prometheus in Task 7
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9100"
+        prometheus.io/path: /metrics
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 1000}
+      containers:
+        - name: app
+          image: areeba428/saffron-app:latest
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef: {name: saffron-config}
+            - secretRef: {name: saffron-secrets, optional: true}
+          ports:
+            - {name: http, containerPort: 8501}
+            - {name: metrics, containerPort: 9100}
+          volumeMounts:
+            - {name: hf-cache, mountPath: /models/hf_cache, readOnly: true}
+          resources:
+            requests: {cpu: 200m, memory: 512Mi}
+            limits: {cpu: "1", memory: 1280Mi}
+          readinessProbe:
+            httpGet: {path: /_stcore/health, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /_stcore/health, port: http}
+            initialDelaySeconds: 30
+            periodSeconds: 20
+      volumes:
+        - name: hf-cache
+          hostPath: {path: /llm-repo/models/hf_cache, type: Directory}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: app
+  labels: {app.kubernetes.io/name: app, app.kubernetes.io/part-of: saffron-table}
+spec:
+  type: NodePort
+  selector: {app.kubernetes.io/name: app}
+  ports:
+    - {name: http, port: 8501, targetPort: http, nodePort: 30851}
+    - {name: metrics, port: 9100, targetPort: metrics}

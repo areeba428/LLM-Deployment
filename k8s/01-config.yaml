@@ -1,0 +1,28 @@
+# Non-secret settings shared by the pods (same names as .env / app/config.py).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: saffron-config
+  labels: {app.kubernetes.io/part-of: saffron-table}
+data:
+  RESTAURANT_NAME: "Saffron Table"
+  EMBEDDING_MODEL: sentence-transformers/all-MiniLM-L6-v2
+  CHROMA_HOST: chromadb
+  CHROMA_PORT: "8000"
+  CHROMA_COLLECTION: saffron_menu
+  TOP_K: "4"
+  SIMILARITY_THRESHOLD: "0.35"
+  KEYWORD_FLOOR: "0.15"
+  MLFLOW_SERVING_URL: http://model-wrapper:8080/invocations
+  MAX_NEW_TOKENS: "256"
+  REQUEST_TIMEOUT_SECONDS: "180"
+  MLFLOW_TRACKING_URI: http://mlflow:5000
+  REGISTERED_MODEL_NAME: qwen-restaurant-assistant
+  MODEL_ALIAS: production
+  BASE_MODEL_ID: Qwen/Qwen2.5-1.5B-Instruct
+  QUANTIZATION: int8
+  APP_METRICS_PORT: "9100"
+  # Models come from the read-only host cache mounted at /models/hf_cache: never download at runtime.
+  HF_HOME: /models/hf_cache
+  HF_HUB_OFFLINE: "1"
+  TRANSFORMERS_OFFLINE: "1"

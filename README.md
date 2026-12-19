@@ -72,7 +72,7 @@ one GPU step and runs on Google Colab.
 - [x] Task 3: MLflow (dataset, Colab LoRA, tracking, registry, int8 CPU serving, metrics wrapper)
 - [x] Task 4: Docker / Compose
 - [x] Task 5: Jenkins
-- [ ] Task 6: Kubernetes (Minikube)
+- [x] Task 6: Kubernetes (Minikube)
 - [ ] Task 7: Monitoring
 
 ## Setup
@@ -411,7 +411,140 @@ changed code layers.
 
 ### 8. Deploy to Minikube
 
-_Added in Task 6._
+Everything runs in namespace `saffron` on the Minikube profile **`llm`** (4 CPUs, 6 GB RAM,
+Kubernetes v1.37.0, docker driver). Other profiles on the machine are never touched: every
+`minikube` command below passes `-p llm`.
+
+| Manifest (`k8s/`) | Objects | Requests / limits |
+|---|---|---|
+| `00-namespace.yaml` | Namespace `saffron` | |
+| `01-config.yaml` | ConfigMap `saffron-config` (all non-secret settings) | |
+| `secret.example.yaml` | Secret `saffron-secrets` placeholder (**not** applied by kustomize) | |
+| `10-chromadb.yaml` | PVC 1Gi, Deployment, Service :8000 | 100m/192Mi - 500m/512Mi |
+| `20-mlflow.yaml` | PVC 1Gi (sqlite + artifacts), Deployment, Service :5000 | 100m/384Mi - 1/768Mi |
+| `30-model-register-job.yaml` | Job: registers `qwen-restaurant-assistant@production` if missing | 100m/192Mi - 1/512Mi |
+| `40-model-serving.yaml` | Deployment (Recreate), Service :5001 | 1500m/3328Mi - 3/4608Mi |
+| `50-model-wrapper.yaml` | Deployment, Service :8080 (metrics) | 50m/64Mi - 500m/192Mi |
+| `60-ingest-job.yaml` | Job: PDF -> ChromaDB | 200m/384Mi - 1/1Gi |
+| `70-app.yaml` | Deployment, Service **NodePort 30851** (+ :9100 metrics) | 200m/512Mi - 1/1280Mi |
+| `kustomization.yaml` | lists the above | |
+
+Every container has requests and limits; every long-running one has readiness and liveness
+probes (model-serving also a startup probe, because loading takes about a minute).
+
+**Shared model cache, no copies.** The profile is created with the repo bind-mounted into the
+node, and pods use `hostPath` volumes for `models/hf_cache` (read-only) and `mlflow/adapter`:
+
+```bash
+# once (stop the Compose stack and Jenkins first to free RAM)
+minikube start -p llm --driver=docker --container-runtime=docker --cpus=4 --memory=6144 \
+  --kubernetes-version=v1.37.0 --mount --mount-string="$HOME/LLM-Deployment:/llm-repo" \
+  --extra-config=kubelet.system-reserved=cpu=2,memory=4Gi
+docker update --cpus=4 llm      # see below: make the 4-CPU limit real
+kubectl get node llm -o jsonpath='{.status.allocatable}'   # expect cpu 4, memory ~5.7Gi
+```
+
+Two docker-driver surprises, found while setting this up:
+
+- *The 6 GB memory limit is enforced on the node container, the 4 CPUs were not*
+  (`docker inspect llm` showed no CPU quota). `docker update --cpus=4 llm` fixes that and is
+  kept across `minikube stop/start`.
+- *Kubernetes saw the whole WSL VM* (6 CPUs, 10 GB) as allocatable, so pod requests could not
+  protect the 6 GB node. `kubelet.system-reserved=cpu=2,memory=4Gi` subtracts the difference,
+  giving **4 CPUs / 5.7 GiB allocatable**. If you add it to an existing profile, the kubelet
+  needs a restart: `docker exec llm sh -c 'systemctl daemon-reload && systemctl restart kubelet'`.
+
+`--mount-string` only takes effect when the profile is **created**. If you ever recreate it,
+use the same command (`minikube delete -p llm` first).
+
+**Deploy**
+
+```bash
+cd ~/LLM-Deployment
+scripts/deploy_k8s.sh            # deploys :latest; Jenkins passes the build number
+kubectl -n saffron get pods
+```
+
+`deploy_k8s.sh` copies the images from your Docker into the node (one `docker save | docker
+load`, so the shared base layers are copied once), creates the Secret placeholder if missing,
+re-creates the two Jobs, applies `k8s/` with the image tag, and waits for every rollout.
+The manual equivalent of the image step is:
+
+```bash
+minikube -p llm image load areeba428/saffron-app:latest
+minikube -p llm image load areeba428/saffron-mlflow:latest
+minikube -p llm image load areeba428/saffron-wrapper:latest
+minikube -p llm image load chromadb/chroma:1.5.9
+kubectl apply -k k8s/
+```
+
+(`minikube image load` saves each image separately, so the 2 GB base is copied three times;
+the script avoids that.)
+
+**Open it from Windows**
+
+```bash
+kubectl -n saffron port-forward svc/app 8501:8501            # then http://localhost:8501
+kubectl -n saffron port-forward svc/mlflow 5000:5000         # MLflow UI: http://localhost:5000
+# or: minikube -p llm service app -n saffron --url           # prints a random 127.0.0.1 port
+```
+
+With the docker driver the node IP (192.168.49.x) is only reachable inside WSL, so the
+NodePort is not directly reachable from Windows; `port-forward` and `minikube service` open
+a tunnel on WSL's `localhost`, which WSL forwards to Windows.
+
+**Secret** (optional; all models are cached and `HF_HUB_OFFLINE=1`):
+
+```bash
+kubectl -n saffron create secret generic saffron-secrets --from-literal=HF_TOKEN=hf_xxx \
+  --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n saffron rollout restart deploy/app deploy/model-serving
+```
+
+**Deploy from Jenkins**
+
+1. Create a kubeconfig that Jenkins can use (certificates embedded, node IP as server):
+   ```bash
+   NODE_IP=$(minikube -p llm ip)
+   kubectl config view --flatten --minify --context llm \
+     | sed -E "s#server: https://127.0.0.1:[0-9]+#server: https://$NODE_IP:8443#" > /tmp/kubeconfig-llm
+   grep server: /tmp/kubeconfig-llm          # https://192.168.49.2:8443
+   ```
+   Your own kubeconfig uses `https://127.0.0.1:<random port>`, which changes on every
+   `minikube start`; the node IP and port 8443 stay the same (and are in the API server
+   certificate), so the Jenkins credential keeps working.
+2. Jenkins > Manage Jenkins > Credentials > Global > Add Credentials: Kind **Secret file**,
+   upload `/tmp/kubeconfig-llm` (from Windows: `\\wsl$\llm\tmp\kubeconfig-llm`),
+   ID **`kubeconfig-llm`**. Then `rm /tmp/kubeconfig-llm`.
+3. *Build with Parameters* with `DEPLOY` checked. Jenkins (host network) reaches the API
+   server at the node IP and loads the images into the node through the Docker socket.
+
+**Stop / start / remove**
+
+```bash
+minikube -p llm stop          # keeps everything (PVCs, images); frees the 6 GB
+minikube -p llm start         # pods come back by themselves
+kubectl delete namespace saffron    # remove the app (and its PVC data)
+```
+
+**Measured (first deploy, this machine)**
+
+| Item | Value |
+|---|---|
+| `scripts/deploy_k8s.sh` first run | 4 min 42 s (image copy into the node + model registration + model load) |
+| Model load in the pod | 56 s (LoRA merged, int8) |
+| Node memory, idle | 4.8 GiB real (anon) of 6 GiB, plus ~1 GiB reclaimable page cache |
+| Node memory after questions | 5.0 GiB real: the app loads the embedding model on the first question |
+| Per pod | model-serving ~3.8 GiB real, mlflow 395 MiB, wrapper 41 MiB, chromadb 22 MiB, app ~0.6 GiB |
+| Answers | 20-31 s with the model on 3 CPUs; gate refusals instantly |
+| Restarts | 0 |
+
+So the 6 GB profile works, with ~1 GB of headroom for Task 7 (Prometheus + Grafana). Because
+of that, `app` and `model-serving` use the `Recreate` strategy: a second pod during a rolling
+update would not fit. Expect a short outage (app: seconds; model: about a minute) per deploy.
+
+Note: `kubectl apply -k k8s/` deploys the `:latest` tags. After Jenkins deployed build N, use
+`scripts/deploy_k8s.sh N` to re-apply the same build.
 
 ### 9. Monitoring
 
@@ -449,6 +582,9 @@ The whole project is budgeted at about 30 GB.
 | `Invalid Host header` from MLflow | Add the hostname you use to `--allowed-hosts` of the mlflow server command. |
 | Jenkins: `permission denied` on docker.sock | `DOCKER_GID` in `.env` must match `getent group docker \| cut -d: -f3`; recreate the container. |
 | Jenkins Push: `unauthorized` | The `dockerhub-creds` credential is missing or wrong; use a Docker Hub access token with write access. |
+| Pod `Pending` with "Insufficient memory" | The node is full: `kubectl describe node llm` (Allocated resources). Stop other workloads or lower requests; don't raise the profile above what WSL can give. |
+| Pod `OOMKilled` / node very slow | `docker exec llm sh -c 'grep ^anon /sys/fs/cgroup/memory.stat'` shows real node memory. The model needs ~3.8 GiB; stop the Compose stack (it uses the same RAM). |
+| Jenkins Deploy: `Cluster unreachable` | Minikube not running (`minikube -p llm status`), or the `kubeconfig-llm` credential points at `127.0.0.1:<port>` instead of the node IP (README section 8). |
 | Menu PDF has 6 pages | Content overflowed a page (page 4 is nearly full). Shorten text or adjust styles in `scripts/generate_menu_pdf.py`, then rerun the verifier. |
 
 _More entries (memory limits, slow CPU inference, loading images into Minikube) are added with the tasks they relate to._

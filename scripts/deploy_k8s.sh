@@ -1,19 +1,71 @@
 #!/usr/bin/env bash
 # Deploy one image tag to the Minikube "llm" profile. Used by the Jenkins Deploy stage and by hand.
-#   scripts/deploy_k8s.sh <TAG>
-# Needs: kubectl with a kubeconfig for the cluster (Jenkins passes it as $KUBECONFIG), the images
-# <REPO>/saffron-*:<TAG> on the local Docker daemon, and the manifests in k8s/ (Task 6).
+#
+#   scripts/deploy_k8s.sh [TAG]        (default: latest)
+#
+# Steps:
+#   1. copy the images from the host Docker daemon into the Minikube node (no registry pull)
+#   2. make sure the placeholder Secret exists (never overwrites a real value)
+#   3. delete the previous one-shot Jobs (a Job's pod template is immutable)
+#   4. kubectl apply the kustomization in k8s/ with every saffron-* image set to TAG
+#   5. wait for the Jobs and rollouts, then print the pods
+#
+# Needs: kubectl pointed at the cluster ($KUBECONFIG from Jenkins, or your ~/.kube/config),
+# the images <REPO>/saffron-{app,mlflow,wrapper}:<TAG> on the local Docker daemon, and access to
+# that daemon (the Minikube node is a container on it, named after the profile).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-TAG="${1:?usage: deploy_k8s.sh <TAG>}"
+TAG="${1:-latest}"
 REPO="${DOCKERHUB_USERNAME:-areeba428}"
 PROFILE="${MINIKUBE_PROFILE:-llm}"
+NS=saffron
+CHROMA_IMAGE=chromadb/chroma:1.5.9
 
-if ! ls k8s/*.yaml >/dev/null 2>&1; then
-  echo "No Kubernetes manifests in k8s/ yet (they are added in Task 6). Nothing deployed." >&2
-  exit 1
-fi
+[[ -f k8s/kustomization.yaml ]] || { echo "k8s/kustomization.yaml not found" >&2; exit 1; }
 kubectl cluster-info >/dev/null || { echo "Cluster unreachable: is 'minikube -p $PROFILE' running?" >&2; exit 1; }
+echo "== Deploying tag $TAG ($REPO) to profile $PROFILE, namespace $NS"
 
-# The full deploy logic (image loading into the Minikube node, apply, rollout) is completed in Task 6.
-echo "Deploying tag $TAG from $REPO to profile $PROFILE"
+# 1. Images into the node. One `docker save` of all images writes each shared layer once
+#    (the ~2 GB base is not copied three times). Equivalent, but slower, per image:
+#    minikube -p llm image load <image>
+if docker inspect "$PROFILE" >/dev/null 2>&1; then
+  images=()
+  for svc in app mlflow wrapper; do images+=("$REPO/saffron-$svc:$TAG"); done
+  # ChromaDB comes from Docker Hub; reuse the host copy if there is one.
+  docker image inspect "$CHROMA_IMAGE" >/dev/null 2>&1 && images+=("$CHROMA_IMAGE")
+  missing=()
+  for img in "${images[@]}"; do
+    docker exec "$PROFILE" docker image inspect "$img" >/dev/null 2>&1 || missing+=("$img")
+  done
+  if ((${#missing[@]})); then
+    echo "== Loading into the node: ${missing[*]}"
+    docker save "${missing[@]}" | docker exec -i "$PROFILE" docker load
+  else
+    echo "== Images already in the node"
+  fi
+else
+  echo "Node container '$PROFILE' not found on this Docker daemon: the cluster will pull from Docker Hub." >&2
+fi
+
+# 2. Secret placeholder (real values are set with kubectl, never committed; see k8s/secret.example.yaml).
+kubectl apply -f k8s/00-namespace.yaml >/dev/null
+if ! kubectl -n "$NS" get secret saffron-secrets >/dev/null 2>&1; then
+  kubectl -n "$NS" create secret generic saffron-secrets --from-literal=HF_TOKEN=
+fi
+
+# 3. Jobs are immutable: remove the previous run so the new image tag can be applied.
+kubectl -n "$NS" delete job model-register ingest --ignore-not-found --wait=true
+
+# 4. Apply with this build's tag.
+kubectl kustomize k8s \
+  | sed -E "s#(image: ${REPO}/saffron-[a-z]+):latest#\1:${TAG}#" \
+  | kubectl apply -f -
+
+# 5. Wait. Model loading takes ~1-2 min; the first start of everything a few minutes.
+kubectl -n "$NS" wait --for=condition=complete job/model-register --timeout=10m
+kubectl -n "$NS" wait --for=condition=complete job/ingest --timeout=10m
+for d in chromadb mlflow model-serving model-wrapper app; do
+  kubectl -n "$NS" rollout status "deployment/$d" --timeout=15m
+done
+kubectl -n "$NS" get pods -o wide
+echo "== Deployed $TAG. Open the app: minikube -p $PROFILE service app -n $NS --url"
