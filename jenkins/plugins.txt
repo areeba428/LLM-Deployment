@@ -1,0 +1,10 @@
+# Top-level plugins, pinned to the versions resolved on the first build (2026-12-19).
+# Dependencies (74 plugins in total) are resolved automatically by jenkins-plugin-cli.
+configuration-as-code:2160.v83dd55ee0c65
+job-dsl:3759.v91c1108cc4dd
+workflow-aggregator:608.v67378e9d3db_1
+git:5.11.1
+credentials-binding:728.v902a_273b_8947
+junit:1458.1460.vd53b_087eeb_2c
+timestamper:1042.v7996c05c9c96
+pipeline-stage-view:2.41

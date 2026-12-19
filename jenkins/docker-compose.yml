@@ -1,0 +1,37 @@
+# Jenkins controller, separate from the app stack.
+#   docker compose -f jenkins/docker-compose.yml --env-file .env up -d --build
+# UI: http://localhost:8090 (also from Windows).
+name: jenkins
+
+services:
+  jenkins:
+    build: .
+    image: saffron-jenkins:2.580.3
+    container_name: jenkins
+    # Host networking: Jenkins can reach the Minikube API server at the node IP (192.168.49.x),
+    # and its UI is on localhost:8090 (8080 is used by the model wrapper in the app stack).
+    network_mode: host
+    environment:
+      JENKINS_OPTS: --httpPort=8090
+      JAVA_OPTS: -Djenkins.install.runSetupWizard=false -Xmx768m
+      CASC_JENKINS_CONFIG: /var/jenkins_casc/casc.yaml
+      JENKINS_ADMIN_USER: ${JENKINS_ADMIN_USER:-admin}
+      JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:?set JENKINS_ADMIN_PASSWORD in .env}
+      JENKINS_REPO_URL: ${JENKINS_REPO_URL:-https://github.com/areeba428/LLM-Deployment.git}
+      DOCKERHUB_USERNAME: ${DOCKERHUB_USERNAME:-areeba428}
+      # Host path of the Hugging Face cache. The Test stage mounts it into the test container
+      # (docker run talks to the HOST daemon, so it needs host paths, not paths in this container).
+      HOST_HF_CACHE: ${HOST_HF_CACHE:-}
+      MINIKUBE_PROFILE: llm
+    # Membership of the host's docker group (gid differs per machine: getent group docker).
+    group_add: ["${DOCKER_GID:-989}"]
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./casc.yaml:/var/jenkins_casc/casc.yaml:ro
+    mem_limit: 1536m
+    cpus: 2
+    restart: unless-stopped
+
+volumes:
+  jenkins_home:

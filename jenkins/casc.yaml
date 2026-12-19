@@ -1,0 +1,37 @@
+# Jenkins Configuration as Code: the whole controller setup is in git, except secrets.
+# ${VARS} are read from the container environment (jenkins/docker-compose.yml <- .env).
+jenkins:
+  systemMessage: "Saffron Table CI. Configuration is managed in jenkins/casc.yaml; UI changes to it are lost on restart."
+  numExecutors: 1          # one build at a time: a build uses ~2-3 GB of RAM and lots of disk I/O
+  mode: NORMAL
+  slaveAgentPort: -1       # no inbound agents; builds run on the controller (see README trade-offs)
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "${JENKINS_ADMIN_USER}"
+          password: "${JENKINS_ADMIN_PASSWORD}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+unclassified:
+  location:
+    url: "http://localhost:8090/"
+jobs:
+  - script: >
+      pipelineJob('saffron-table') {
+        description('Build, test, push and deploy the Saffron Table RAG assistant (Jenkinsfile in the repo).')
+        logRotator { numToKeep(10) }
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote { url('${JENKINS_REPO_URL}') }
+                branch('*/main')
+              }
+            }
+            scriptPath('Jenkinsfile')
+            lightweight(true)
+          }
+        }
+      }

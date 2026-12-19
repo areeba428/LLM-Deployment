@@ -54,3 +54,5 @@ jenkins_home/
 # LoRA adapter downloaded from Colab (lives in MLflow, not git)
 mlflow/adapter/
 *.zip
+reports/
+.docker-ci/

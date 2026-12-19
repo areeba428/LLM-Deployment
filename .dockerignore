@@ -15,3 +15,7 @@ mlflow/adapter
 notebooks
 *.zip
 jenkins_home
+jenkins/
+Jenkinsfile
+reports/
+.docker-ci/

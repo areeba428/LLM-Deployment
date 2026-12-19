@@ -1,0 +1,29 @@
+# syntax=docker/dockerfile:1
+# Test image used by the Jenkins "Test" stage: the shared base + app and wrapper packages + pytest,
+# plus the repository (minus what .dockerignore excludes: models, adapters, secrets, ...).
+# Not pushed anywhere. Run: docker run --rm --network none saffron-test:<tag>
+ARG BASE_IMAGE=areeba428/saffron-base:latest
+
+FROM ${BASE_IMAGE} AS build
+USER root
+COPY app/requirements.txt /tmp/app.txt
+COPY mlflow/wrapper/requirements.txt /tmp/wrapper.txt
+COPY requirements-dev.txt /tmp/dev.txt
+# Like the service images: PIP_NO_CACHE_DIR=1 (from the base) means pip keeps no download cache;
+# speed comes from Docker's layer cache, which scripts/cleanup.sh keeps for 7 days.
+RUN --mount=type=cache,target=/root/.cache/pip \
+    cat /tmp/app.txt /tmp/wrapper.txt /tmp/dev.txt \
+      | grep -vE '^(transformers|numpy|requests|prometheus-client)==' | grep -E '==' | sort -u > /tmp/req.txt \
+ && pip install --prefix=/opt/extra -r /tmp/req.txt
+
+FROM ${BASE_IMAGE}
+ENV PYTHONPATH=/opt/extra/lib/python3.12/site-packages:/workspace \
+    PATH=/opt/extra/bin:/opt/venv/bin:/usr/local/bin:/usr/bin:/bin \
+    HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1
+COPY --from=build /opt/extra /opt/extra
+COPY --chown=app:app . /workspace/
+WORKDIR /workspace
+# Tests marked `model` need the MiniLM embedding model: mount the HF cache at /models/hf_cache
+# (read-only) to run them; without it they are skipped, not failed.
+CMD ["pytest", "-q", "--junitxml=/tmp/reports/junit.xml"]

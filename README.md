@@ -71,7 +71,7 @@ one GPU step and runs on Google Colab.
 - [x] Task 2: application (Streamlit, ingestion, retrieval + refusal gate, metrics, tests)
 - [x] Task 3: MLflow (dataset, Colab LoRA, tracking, registry, int8 CPU serving, metrics wrapper)
 - [x] Task 4: Docker / Compose
-- [ ] Task 5: Jenkins
+- [x] Task 5: Jenkins
 - [ ] Task 6: Kubernetes (Minikube)
 - [ ] Task 7: Monitoring
 
@@ -287,7 +287,7 @@ delete the ChromaDB index and the compose MLflow registry; both are rebuilt on t
 |---|---|
 | `saffron-base` | 2.22 GB (Python 3.12 slim + CPU torch + transformers) |
 | `saffron-wrapper` / `saffron-mlflow` / `saffron-app` | 2.23 / 2.90 / 3.03 GB, but they share the base layers: `docker system df` shows **4.5 GB for all images** |
-| Build cache after the first build | 6.9 GB (run `scripts/cleanup.sh`; pip downloads stay in the BuildKit cache mount only if you keep it) |
+| Build cache after the first build | 6.9 GB. `scripts/cleanup.sh` keeps cache used in the last 7 days, because the pip-install stages live only there and rebuilding them re-downloads ~1.5 GB from PyPI; `--all-cache` frees it all |
 | model-serving memory | peak ~4.7 GB of the 5 GB limit while loading (includes page cache), ~3.8 GB steady |
 | MLflow server memory | ~600 MB with 2 workers |
 | Latency | 14-35 s per answer on 4 CPU threads |
@@ -332,11 +332,77 @@ delete the ChromaDB index and the compose MLflow registry; both are rebuilt on t
 - *Startup order:* `depends_on` with `service_healthy` / `service_completed_successfully`
   runs mlflow, then register, then serving; and chromadb, then ingest, then app.
 
-### 7. Deploy to Minikube
+### 7. CI/CD with Jenkins
+
+Jenkins runs as a container (`jenkins/`) next to Docker, configured entirely as code:
+
+| File | What it does |
+|---|---|
+| `jenkins/Dockerfile` | Jenkins LTS 2.580.3 (JDK 21) + Docker CLI 29.10.2 + buildx + kubectl 1.38.0 + pinned plugins |
+| `jenkins/plugins.txt` | pinned plugins (pipeline, git, credentials binding, JUnit, JCasC, Job DSL, ...) |
+| `jenkins/casc.yaml` | admin user (password from `.env`), security, and the `saffron-table` pipeline job |
+| `jenkins/docker-compose.yml` | the container: named volume `jenkins_home`, host Docker socket, host network, 1.5 GB limit |
+| `Jenkinsfile` | the pipeline |
+| `docker/Dockerfile.test` | test image: shared base + app/wrapper packages + pytest |
+
+**Pipeline** (`Jenkinsfile`, declarative):
+
+1. **Checkout**: `checkout scm` from GitHub (`main`).
+2. **Build**: `scripts/build_images.sh $BUILD_NUMBER` builds base, app, mlflow and wrapper
+   tagged with the build number (and moves the local `:latest`), then the test image.
+3. **Test**: `pytest` in the test image, offline (`--network none`). The host HF cache is
+   mounted read-only so the real-embedding tests run; results go to the JUnit "Tests" tab.
+4. **Push** (parameter `PUSH`, default on): logs in with credential **`dockerhub-creds`**,
+   pushes `areeba428/saffron-*:<build>` and `:latest`, logs out. The login uses a per-build
+   `DOCKER_CONFIG` folder that is deleted afterwards, so no token stays on disk.
+5. **Deploy** (parameter `DEPLOY`, default off until Task 6): `scripts/deploy_k8s.sh
+   <build>` with credential **`kubeconfig-llm`**.
+6. **post**: `always` removes the build-number tags and dangling images on the host (disk
+   stays flat) and records test results; `failure` prints the usual causes per stage.
+
+**Start Jenkins**
+
+```bash
+cd ~/LLM-Deployment
+grep JENKINS .env                     # admin user + generated password (only in .env, gitignored)
+docker compose -f jenkins/docker-compose.yml --env-file .env up -d --build
+docker logs -f jenkins                # wait for "Jenkins is fully up and running", then Ctrl+C
+```
+
+Open http://localhost:8090 in Windows and log in with `JENKINS_ADMIN_USER` /
+`JENKINS_ADMIN_PASSWORD` from `.env`. The job `saffron-table` already exists.
+
+**Add the Docker Hub credential (once)**
+
+1. On https://hub.docker.com: Account settings > Personal access tokens > Generate, with
+   *Read & Write* access. Copy the token. Use a token, not your account password.
+2. In Jenkins: Manage Jenkins > Credentials > System > Global credentials > **Add Credentials**:
+   Kind *Username with password*, Username `areeba428`, Password = the token,
+   **ID `dockerhub-creds`** (exactly this ID; the Jenkinsfile refers to it).
+
+The `kubeconfig-llm` credential is added in section 8, once Minikube is running.
+
+**Run it**: open `saffron-table` > *Build with Parameters*. Leave `DEPLOY` off for now. The
+first run can take a while: Docker Hub push of ~3 GB of new layers (one time; later builds
+only push the changed code layers), plus PyPI downloads for the test image.
+
+**Trade-offs (honest)**
+
+- *Docker socket = root on the host.* Anyone who can run a Jenkins job can control the host's
+  Docker. Fine for a single-user lab; in a team you would use rootless agents or Kaniko/BuildKit.
+- *Builds run on the controller* (`numExecutors: 1`, no agents) to save RAM. Jenkins shows a
+  warning about this; separate agents are the production pattern.
+- *Host networking* lets Jenkins reach the Minikube API server directly and keeps the UI on
+  `localhost:8090` without port mapping. The container shares the host network namespace.
+- *The admin password* is passed as an environment variable from `.env`, so it is visible in
+  `docker inspect jenkins`. Acceptable locally; use Docker secrets or an SSO realm in production.
+- *One build at a time* (`disableConcurrentBuilds`): builds share one Docker daemon and disk.
+
+### 8. Deploy to Minikube
 
 _Added in Task 6._
 
-### 8. Monitoring
+### 9. Monitoring
 
 _Added in Task 7._
 
@@ -346,7 +412,8 @@ The whole project is budgeted at about 30 GB.
 
 - `scripts/check_disk.sh` reports the **real** free space. Inside WSL, `df -h /` shows the
   virtual disk's maximum size (about 1 TB), not what is free on the Windows drive.
-- `scripts/cleanup.sh` prunes Docker build cache and dangling images; `--minikube` also
+- `scripts/cleanup.sh` prunes Docker build cache older than 7 days (`--all-cache`: all of it)
+  and dangling images; `--minikube` also
   prunes inside the Minikube node. Run it after image rebuilds or Jenkins runs. It never prunes
   containers, because that would delete a stopped Minikube cluster.
 - Only CPU-only PyTorch is installed (`--index-url https://download.pytorch.org/whl/cpu`). CUDA
@@ -369,6 +436,8 @@ The whole project is budgeted at about 30 GB.
 | Every question is refused | Has the PDF been indexed (`python -m app.ingest`)? Check the chunk count in the sidebar and `SIMILARITY_THRESHOLD`. |
 | Compose service `Exited (137)` / OOMKilled | Check `docker stats`; raise its `mem_limit` in `docker/docker-compose.yml`. model-serving needs ~5 GB; close other memory-heavy programs or give WSL more RAM in `.wslconfig`. |
 | `Invalid Host header` from MLflow | Add the hostname you use to `--allowed-hosts` of the mlflow server command. |
+| Jenkins: `permission denied` on docker.sock | `DOCKER_GID` in `.env` must match `getent group docker \| cut -d: -f3`; recreate the container. |
+| Jenkins Push: `unauthorized` | The `dockerhub-creds` credential is missing or wrong; use a Docker Hub access token with write access. |
 | Menu PDF has 6 pages | Content overflowed a page (page 4 is nearly full). Shorten text or adjust styles in `scripts/generate_menu_pdf.py`, then rerun the verifier. |
 
 _More entries (memory limits, slow CPU inference, loading images into Minikube) are added with the tasks they relate to._
