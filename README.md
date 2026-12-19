@@ -73,7 +73,7 @@ one GPU step and runs on Google Colab.
 - [x] Task 4: Docker / Compose
 - [x] Task 5: Jenkins
 - [x] Task 6: Kubernetes (Minikube)
-- [ ] Task 7: Monitoring
+- [x] Task 7: Monitoring
 
 ## Setup
 
@@ -411,7 +411,7 @@ changed code layers.
 
 ### 8. Deploy to Minikube
 
-Everything runs in namespace `saffron` on the Minikube profile **`llm`** (4 CPUs, 6 GB RAM,
+Everything runs in namespace `saffron` on the Minikube profile **`llm`** (4 CPUs, 7 GB RAM; started at 6 GB, raised in Task 7, see section 9;
 Kubernetes v1.37.0, docker driver). Other profiles on the machine are never touched: every
 `minikube` command below passes `-p llm`.
 
@@ -437,21 +437,23 @@ node, and pods use `hostPath` volumes for `models/hf_cache` (read-only) and `mlf
 
 ```bash
 # once (stop the Compose stack and Jenkins first to free RAM)
-minikube start -p llm --driver=docker --container-runtime=docker --cpus=4 --memory=6144 \
+minikube start -p llm --driver=docker --container-runtime=docker --cpus=4 --memory=7168 \
   --kubernetes-version=v1.37.0 --mount --mount-string="$HOME/LLM-Deployment:/llm-repo" \
-  --extra-config=kubelet.system-reserved=cpu=2,memory=4Gi
-docker update --cpus=4 llm      # see below: make the 4-CPU limit real
-kubectl get node llm -o jsonpath='{.status.allocatable}'   # expect cpu 4, memory ~5.7Gi
+  --extra-config=kubelet.system-reserved=cpu=2,memory=3Gi
+docker update --cpus=4 --memory=7g --memory-swap=7g llm   # see below: real 4-CPU limit, no swap
+kubectl get node llm -o jsonpath='{.status.allocatable}'   # expect cpu 4, memory ~6.7Gi
 ```
 
 Two docker-driver surprises, found while setting this up:
 
-- *The 6 GB memory limit is enforced on the node container, the 4 CPUs were not*
+- *The memory limit is enforced on the node container, the 4 CPUs were not*
   (`docker inspect llm` showed no CPU quota). `docker update --cpus=4 llm` fixes that and is
   kept across `minikube stop/start`.
 - *Kubernetes saw the whole WSL VM* (6 CPUs, 10 GB) as allocatable, so pod requests could not
-  protect the 6 GB node. `kubelet.system-reserved=cpu=2,memory=4Gi` subtracts the difference,
-  giving **4 CPUs / 5.7 GiB allocatable**. If you add it to an existing profile, the kubelet
+  protect the node. `kubelet.system-reserved` subtracts the difference: with 7 GB,
+  `cpu=2,memory=3Gi` gives **4 CPUs / 6.7 GiB allocatable** (it was `memory=4Gi` / 5.7 GiB at 6 GB).
+  minikube also allowed the node as much swap again as memory; `--memory-swap=7g` turns that off,
+  so a shortage shows up as an OOM kill instead of a model that slowly swaps. If you add it to an existing profile, the kubelet
   needs a restart: `docker exec llm sh -c 'systemctl daemon-reload && systemctl restart kubelet'`.
 
 `--mount-string` only takes effect when the profile is **created**. If you ever recreate it,
@@ -522,12 +524,12 @@ kubectl -n saffron rollout restart deploy/app deploy/model-serving
 **Stop / start / remove**
 
 ```bash
-minikube -p llm stop          # keeps everything (PVCs, images); frees the 6 GB
+minikube -p llm stop          # keeps everything (PVCs, images); frees the 7 GB
 minikube -p llm start         # pods come back by themselves
 kubectl delete namespace saffron    # remove the app (and its PVC data)
 ```
 
-**Measured (first deploy, this machine)**
+**Measured (first deploy, this machine, node at 6 GB)**
 
 | Item | Value |
 |---|---|
@@ -540,7 +542,8 @@ kubectl delete namespace saffron    # remove the app (and its PVC data)
 | Restarts | 0 |
 | Jenkins build #4 (Build, Test, Push, Deploy) | 4 min 37 s; all pods on tag `4`, 0 restarts |
 
-So the 6 GB profile works, with ~1 GB of headroom for Task 7 (Prometheus + Grafana). Because
+So the 6 GB profile works for the app alone. The ~1 GB that seemed left for Task 7 (Prometheus +
+Grafana) was not enough in practice; the node was raised to 7 GB (section 9). Because
 of that, `app` and `model-serving` use the `Recreate` strategy: a second pod during a rolling
 update would not fit. Expect a short outage (app: seconds; model: about a minute) per deploy.
 
@@ -553,7 +556,105 @@ Note: `kubectl apply -k k8s/` deploys the `:latest` tags. After Jenkins deployed
 
 ### 9. Monitoring
 
-_Added in Task 7._
+Prometheus v3.17.0 and Grafana 13.3.3 run in namespace `monitoring` on the same Minikube
+profile. Everything is provisioned from files in `k8s/monitoring/`; nothing is clicked together
+in the UI.
+
+| What | Source | How it is collected |
+|---|---|---|
+| Request rate, refusal rate, error rate, end-to-end / retrieval / generation latency, best-chunk similarity | app `rag_*` metrics (`app/metrics.py`, port 9100) | pod annotation `prometheus.io/scrape` |
+| Model inference latency, errors by kind, in-flight requests, model reachable | wrapper `model_*` metrics (port 8080) | pod annotation |
+| Pod CPU and memory | kubelet cAdvisor `/metrics/cadvisor` | kubelet scrape (ServiceAccount + RBAC) |
+| Up/down of every container, incl. ChromaDB, MLflow and model serving (no `/metrics` of their own) | kubelet `/metrics/probes` (readiness probe results) | kubelet scrape |
+
+| File | Purpose |
+|---|---|
+| `prometheus.yml` | scrape config (3 jobs + self); cAdvisor series filtered to what the dashboard uses |
+| `10-prometheus-rbac.yaml` | read-only ServiceAccount/ClusterRole for discovery and kubelet metrics |
+| `12-prometheus.yaml` | PVC 2Gi, retention 3 days / 1 GB, 100m/256Mi - 500m/512Mi |
+| `22-grafana.yaml` | Grafana, admin from Secret `grafana-admin`, 50m/128Mi - 500m/320Mi, no persistent state |
+| `grafana-datasources.yaml`, `grafana-dashboards.yaml` | provisioned data source (uid `prometheus`) and dashboard provider |
+| `dashboards/saffron-table.json` | the dashboard (17 panels), also Grafana's home page |
+| `kustomization.yaml` | turns the files into ConfigMaps; a changed file restarts the pod |
+
+**Deploy and open**
+
+```bash
+cd ~/LLM-Deployment
+scripts/deploy_monitoring.sh
+kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d; echo
+kubectl -n monitoring port-forward svc/grafana 3000:3000        # http://localhost:3000 (user admin)
+kubectl -n monitoring port-forward svc/prometheus 9090:9090     # http://localhost:9090 (Status > Targets)
+kubectl -n saffron port-forward svc/app 8501:8501               # ask questions to create traffic
+```
+
+The Grafana password is `GRAFANA_ADMIN_PASSWORD` from `.env`, or random if that is still
+`change-me`; either way it only exists in the cluster Secret. To change it:
+`kubectl -n monitoring delete secret grafana-admin`, edit `.env`, rerun the script, then
+`kubectl -n monitoring rollout restart deploy/grafana`.
+
+**Dashboard "Saffron Table - RAG assistant"**
+
+- *Health*: UP/DOWN per container (readiness probes), model reachable, scrape targets up.
+- *Traffic and quality*: requests/min by outcome; error rate (app and model); refusal rate,
+  split by reason (`low_similarity`, `model`, `ungrounded`).
+- *Latency*: end-to-end p50/p95; model p50/p95 (app and wrapper view); retrieval p50/p95.
+- *Resources*: CPU and memory per pod; model requests in flight; median best-chunk similarity.
+
+**Honest limits**
+
+- The `rag_*` metrics live in the Streamlit server process, so they only move when someone
+  uses the UI. Questions run with `kubectl exec ... python` (as in the tests above) go through
+  the model wrapper (so `model_*` panels move) but not through the app's counters.
+- Rates use 5-minute windows. With a few questions per hour, graphs are sparse and p95 is
+  rough; that is the nature of a demo with 20-30 s answers.
+- A pod that no longer exists shows "No data" in the UP/DOWN panel rather than DOWN. Proper
+  absent-target alerting would need kube-state-metrics and Alertmanager, left out to save RAM.
+- Metrics are counted per pod and reset when a pod restarts (normal for Prometheus counters;
+  `rate()` handles it).
+
+**Found and fixed while setting this up**
+
+- *App metrics were missing until someone opened the page.* `app/streamlit_app.py` starts the
+  metrics server, but Streamlit runs that script only for a browser session, so after every pod
+  restart Prometheus saw the app as down ("connection refused" on :9100). The container now
+  starts through `python -m app.run`, which starts `/metrics` first and then Streamlit in the
+  same process (so the page and the exporter share the same counters).
+- *cAdvisor labels only the pod-level cgroup* with the docker runtime (cri-dockerd): series
+  with `container!=""` carry no pod/namespace labels. The CPU/memory panels use the pod-level
+  series (`container="", pod!=""`).
+- *Grafana 13 is heavy:* a 1.5 GB image (5 min to pull here) and 1-3 min to start, ~300 MiB
+  RAM. With 320Mi / 0.5 CPU it was killed by its liveness probe in a loop. Now 512Mi / 1 CPU
+  with a startup probe, and `Recreate` so two Grafanas never run at once. While it was crash
+  looping, the API server got slow enough that minikube's storage-provisioner lost its lease
+  and restarted: a sign of how little slack the 6 GB node has during heavy start-ups.
+- *`deploy_k8s.sh` skipped a rebuilt `:latest`*, because it checked image names. It now compares
+  content (layers + command + env); image IDs differ between the host's containerd image store
+  and the node's classic Docker store, so they cannot be compared directly.
+
+**Measured**
+
+| Item | Value |
+|---|---|
+| Prometheus | ~70 MiB, 5 targets up (prometheus, app, model-wrapper, kubelet cAdvisor, kubelet probes) |
+| Grafana | ~280 MiB; 1-3 min to become ready |
+| Node memory with everything | ~5.7 GiB real; at 6 GB that left ~450 MB for file cache |
+
+**Why the node was raised from 6 GB to 7 GB.** With Prometheus and Grafana added, the 6 GB node
+had too little room left for file cache: the kernel kept dropping and re-reading program and
+model pages. Measured with the node's pressure counters (`/sys/fs/cgroup/memory.pressure`):
+
+| | 6 GB node | 7 GB node |
+|---|---|---|
+| Time stalled on memory ("full", 60 s average) | 34.6 % | 0.5-1.2 % |
+| Retrieval (embed question + ChromaDB) | 7-8 s | 0.09-0.26 s |
+| Answer (end to end) | ~58 s | 22-34 s |
+| API server | TLS handshake timeouts under load | normal |
+
+Change applied live, no restart (the profile config was updated too, so it sticks):
+`docker update --memory=7g --memory-swap=7g llm` and `kubelet.system-reserved=cpu=2,memory=3Gi`.
+WSL keeps ~2.7 GB for itself, so run Jenkins or the Compose stack only with Minikube stopped
+(`minikube -p llm stop`), or stop Grafana (`kubectl -n monitoring scale deploy/grafana --replicas=0`).
 
 ## Disk-space tips
 
@@ -590,6 +691,9 @@ The whole project is budgeted at about 30 GB.
 | Pod `Pending` with "Insufficient memory" | The node is full: `kubectl describe node llm` (Allocated resources). Stop other workloads or lower requests; don't raise the profile above what WSL can give. |
 | Pod `OOMKilled` / node very slow | `docker exec llm sh -c 'grep ^anon /sys/fs/cgroup/memory.stat'` shows real node memory. The model needs ~3.8 GiB; stop the Compose stack (it uses the same RAM). |
 | Jenkins Deploy: `Cluster unreachable` | Minikube not running (`minikube -p llm status`), or the `kubeconfig-llm` credential points at `127.0.0.1:<port>` instead of the node IP (README section 8). |
+| Grafana pod restarting, never Ready | Slow start (1-3 min): check `kubectl -n monitoring describe pod -l app.kubernetes.io/name=grafana`; the startup probe allows 5 min. OOMKilled -> it needs ~300 MiB. |
+| Prometheus target `app` down | Pod not running, or an old image that starts metrics only on the first page visit: rebuild and redeploy (`python -m app.run` entry point). |
+| Dashboard panels "No data" | The `rag_*` panels need questions asked in the UI; rates use a 5-minute window. Check Prometheus > Status > Targets. |
 | Menu PDF has 6 pages | Content overflowed a page (page 4 is nearly full). Shorten text or adjust styles in `scripts/generate_menu_pdf.py`, then rerun the verifier. |
 
 _More entries (memory limits, slow CPU inference, loading images into Minikube) are added with the tasks they relate to._

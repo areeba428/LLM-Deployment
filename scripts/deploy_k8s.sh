@@ -35,7 +35,13 @@ if docker inspect "$PROFILE" >/dev/null 2>&1; then
   docker image inspect "$CHROMA_IMAGE" >/dev/null 2>&1 && images+=("$CHROMA_IMAGE")
   missing=()
   for img in "${images[@]}"; do
-    docker exec "$PROFILE" docker image inspect "$img" >/dev/null 2>&1 || missing+=("$img")
+    # Compare content, not names: a rebuilt :latest keeps its name. Image IDs can't be compared
+    # either (host uses the containerd image store, the node the classic one), so compare the
+    # layer list plus the run config (a CMD-only change keeps the same layers).
+    fmt='{{json .RootFS.Layers}}{{json .Config.Cmd}}{{json .Config.Entrypoint}}{{json .Config.Env}}'
+    host_id=$(docker image inspect -f "$fmt" "$img")
+    node_id=$(docker exec "$PROFILE" docker image inspect -f "$fmt" "$img" 2>/dev/null || true)
+    [[ "$host_id" == "$node_id" ]] || missing+=("$img")
   done
   if ((${#missing[@]})); then
     echo "== Loading into the node: ${missing[*]}"

@@ -20,4 +20,4 @@ COPY --chown=app:app .streamlit/ /workspace/.streamlit/
 EXPOSE 8501 9100
 HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health', timeout=4)"
-CMD ["streamlit", "run", "app/streamlit_app.py", "--server.port=8501", "--server.address=0.0.0.0"]
+CMD ["python", "-m", "app.run", "--server.port=8501", "--server.address=0.0.0.0"]
