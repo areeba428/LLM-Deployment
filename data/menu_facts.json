@@ -1,0 +1,841 @@
+{
+  "restaurant_name": "Saffron Table",
+  "currency": "PKR",
+  "total_pages": 5,
+  "page_topics": {
+    "1": "About, address, opening hours, contact, reservations",
+    "2": "Starters and soups",
+    "3": "Main courses, breads and sides",
+    "4": "Desserts, beverages, allergen information",
+    "5": "Policies"
+  },
+  "about": {
+    "page": 1,
+    "tagline": "Pakistani and Mughlai kitchen",
+    "story": "Saffron Table is a family-owned Pakistani and Mughlai restaurant founded in 2014 by Chef Nadia Rahman. Our dishes are cooked fresh every day using halal meat, hand-ground spices and saffron from Kashmir. All meat served at Saffron Table is 100 percent halal certified.",
+    "address": "42-B Main Boulevard, Gulberg III, Lahore 54660, Pakistan",
+    "landmark": "Opposite Liberty Market roundabout, next to the Gulberg Post Office",
+    "opening_hours": {
+      "Monday to Thursday": "12:00 PM to 11:00 PM",
+      "Friday": "2:00 PM to 11:30 PM (opens after Jumma prayers)",
+      "Saturday and Sunday": "12:00 PM to 12:00 AM (midnight)"
+    },
+    "weekend_breakfast": "Saturday and Sunday from 9:00 AM to 11:30 AM",
+    "kitchen_last_order": "30 minutes before closing time",
+    "holiday_closure": "Closed on the first day of Eid ul Fitr and the first day of Eid ul Adha",
+    "phone": "+92 42 3575 0101",
+    "whatsapp": "+92 321 7000 101",
+    "email": "hello@saffrontable.example",
+    "website": "www.saffrontable.example",
+    "seating_capacity": 80,
+    "private_dining_room_capacity": 20,
+    "reservations": [
+      "Reservations can be made by phone, WhatsApp or on our website.",
+      "Online and phone reservations are accepted for groups of up to 12 guests.",
+      "Groups of more than 12 guests must book at least 48 hours in advance and pay a deposit of PKR 5,000, which is adjusted in the final bill.",
+      "Reserved tables are held for 15 minutes after the booking time.",
+      "The private dining room seats up to 20 guests and must be booked at least 3 days in advance with a minimum spend of PKR 40,000.",
+      "Walk-in guests are welcome, subject to availability."
+    ],
+    "facilities": "Free valet parking, wheelchair access, free Wi-Fi, high chairs for children, and a separate family hall. Dress code is smart casual."
+  },
+  "menu_items": [
+    {
+      "name": "Vegetable Samosa",
+      "section": "Starters and Soups",
+      "page": 2,
+      "price_pkr": 650,
+      "dietary": "Vegan",
+      "allergens": [
+        "gluten"
+      ],
+      "allergen_page": 4,
+      "description": "Crisp pastry triangles filled with spiced potato and green peas, served with mint chutney.",
+      "ingredients": [
+        "wheat flour pastry",
+        "potato",
+        "green peas",
+        "cumin",
+        "coriander",
+        "green chilli",
+        "sunflower oil"
+      ],
+      "serving": "2 pieces",
+      "kind": "full"
+    },
+    {
+      "name": "Chicken Seekh Kebab Bites",
+      "section": "Starters and Soups",
+      "page": 2,
+      "price_pkr": 1250,
+      "dietary": "Non-vegetarian",
+      "allergens": [
+        "egg"
+      ],
+      "allergen_page": 4,
+      "description": "Minced chicken kebabs grilled on skewers over charcoal.",
+      "ingredients": [
+        "minced chicken",
+        "onion",
+        "ginger",
+        "garlic",
+        "green chilli",
+        "coriander",
+        "egg",
+        "gram flour"
+      ],
+      "serving": "6 pieces",
+      "kind": "full"
+    },
+    {
+      "name": "Paneer Tikka",
+      "section": "Starters and Soups",
+      "page": 2,
+      "price_pkr": 1350,
+      "dietary": "Vegetarian",
+      "allergens": [
+        "dairy",
+        "mustard"
+      ],
+      "allergen_page": 4,
+      "description": "Cubes of cottage cheese marinated in spiced yogurt and roasted in the tandoor.",
+      "ingredients": [
+        "paneer",
+        "yogurt",
+        "bell pepper",
+        "onion",
+        "Kashmiri chilli",
+        "mustard oil"
+      ],
+      "serving": "6 pieces",
+      "kind": "full"
+    },
+    {
+      "name": "Aloo Chaat",
+      "section": "Starters and Soups",
+      "page": 2,
+      "price_pkr": 750,
+      "dietary": "Vegan",
+      "allergens": [],
+      "allergen_page": 4,
+      "description": "Tangy street-style salad of potatoes and chickpeas with tamarind chutney.",
+      "ingredients": [
+        "potato",
+        "chickpeas",
+        "tamarind chutney",
+        "onion",
+        "tomato",
+        "chaat masala",
+        "mint"
+      ],
+      "serving": "1 bowl",
+      "kind": "full"
+    },
+    {
+      "name": "Dahi Bhalla",
+      "section": "Starters and Soups",
+      "page": 2,
+      "price_pkr": 800,
+      "dietary": "Vegetarian",
+      "allergens": [
+        "dairy"
+      ],
+      "allergen_page": 4,
+      "description": "Soft lentil dumplings soaked in chilled yogurt and topped with sweet chutney.",
+      "ingredients": [
+        "urad lentil dumplings",
+        "yogurt",
+        "tamarind chutney",
+        "roasted cumin",
+        "red chilli"
+      ],
+      "serving": "4 pieces",
+      "kind": "full"
+    },
+    {
+      "name": "Fish Pakora",
+      "section": "Starters and Soups",
+      "page": 2,
+      "price_pkr": 1450,
+      "dietary": "Non-vegetarian",
+      "allergens": [
+        "fish",
+        "egg"
+      ],
+      "allergen_page": 4,
+      "description": "Boneless fish fried in a spiced gram flour batter, served with lemon.",
+      "ingredients": [
+        "boneless sole fillet",
+        "gram flour",
+        "carom seeds",
+        "egg",
+        "lemon",
+        "red chilli"
+      ],
+      "serving": "8 pieces",
+      "kind": "full"
+    },
+    {
+      "name": "Chicken Corn Soup",
+      "section": "Starters and Soups",
+      "page": 2,
+      "price_pkr": 850,
+      "dietary": "Non-vegetarian",
+      "allergens": [
+        "egg",
+        "soy",
+        "gluten"
+      ],
+      "allergen_page": 4,
+      "description": "Thick, comforting soup of shredded chicken and sweet corn.",
+      "ingredients": [
+        "chicken stock",
+        "shredded chicken",
+        "sweet corn",
+        "egg",
+        "cornflour",
+        "soy sauce"
+      ],
+      "serving": "1 bowl (350 ml)",
+      "kind": "full"
+    },
+    {
+      "name": "Lentil Shorba",
+      "section": "Starters and Soups",
+      "page": 2,
+      "price_pkr": 750,
+      "dietary": "Vegan",
+      "allergens": [],
+      "allergen_page": 4,
+      "description": "Smooth red lentil soup with garlic, cumin and a squeeze of lemon.",
+      "ingredients": [
+        "red lentils",
+        "tomato",
+        "garlic",
+        "cumin",
+        "lemon",
+        "coriander"
+      ],
+      "serving": "1 bowl (350 ml)",
+      "kind": "full"
+    },
+    {
+      "name": "Mutton Yakhni Shorba",
+      "section": "Starters and Soups",
+      "page": 2,
+      "price_pkr": 950,
+      "dietary": "Non-vegetarian",
+      "allergens": [],
+      "allergen_page": 4,
+      "description": "Slow-simmered mutton bone broth with whole spices.",
+      "ingredients": [
+        "mutton bone broth",
+        "ginger",
+        "black pepper",
+        "fennel",
+        "cinnamon",
+        "coriander"
+      ],
+      "serving": "1 bowl (350 ml)",
+      "kind": "full"
+    },
+    {
+      "name": "Chicken Karahi",
+      "section": "Main Courses",
+      "page": 3,
+      "price_pkr": 2450,
+      "dietary": "Non-vegetarian",
+      "allergens": [
+        "dairy",
+        "nuts"
+      ],
+      "allergen_page": 4,
+      "price_variants": {
+        "Half kg (serves 2)": 2450,
+        "Full kg (serves 4)": 4650
+      },
+      "description": "Wok-cooked chicken in tomato, ginger and green chilli, finished with butter, cream and cashews.",
+      "ingredients": [
+        "chicken",
+        "tomato",
+        "ginger",
+        "green chilli",
+        "butter",
+        "cream",
+        "cashew nuts"
+      ],
+      "portion": "Half kg serves 2, full kg serves 4",
+      "spice_level": "Medium-Hot",
+      "kind": "full"
+    },
+    {
+      "name": "Mutton Karahi",
+      "section": "Main Courses",
+      "page": 3,
+      "price_pkr": 3450,
+      "dietary": "Non-vegetarian",
+      "allergens": [
+        "dairy"
+      ],
+      "allergen_page": 4,
+      "price_variants": {
+        "Half kg (serves 2)": 3450,
+        "Full kg (serves 4)": 6650
+      },
+      "description": "Tender mutton cooked in its own juices with tomato, black pepper and ghee.",
+      "ingredients": [
+        "mutton",
+        "tomato",
+        "ginger",
+        "garlic",
+        "green chilli",
+        "black pepper",
+        "ghee"
+      ],
+      "portion": "Half kg serves 2, full kg serves 4",
+      "spice_level": "Medium",
+      "kind": "full"
+    },
+    {
+      "name": "Butter Chicken",
+      "section": "Main Courses",
+      "page": 3,
+      "price_pkr": 1950,
+      "dietary": "Non-vegetarian",
+      "allergens": [
+        "dairy",
+        "nuts"
+      ],
+      "allergen_page": 4,
+      "description": "Charcoal-grilled chicken tikka in a creamy tomato and butter sauce.",
+      "ingredients": [
+        "chicken tikka",
+        "tomato",
+        "butter",
+        "cream",
+        "dried fenugreek",
+        "cashew paste"
+      ],
+      "portion": "400 g, serves 1",
+      "spice_level": "Mild",
+      "kind": "full"
+    },
+    {
+      "name": "Chicken Biryani",
+      "section": "Main Courses",
+      "page": 3,
+      "price_pkr": 1650,
+      "dietary": "Non-vegetarian",
+      "allergens": [
+        "dairy"
+      ],
+      "allergen_page": 4,
+      "description": "Layered basmati rice and spiced chicken cooked on dum, served with raita.",
+      "ingredients": [
+        "basmati rice",
+        "chicken",
+        "yogurt",
+        "fried onion",
+        "saffron",
+        "mint",
+        "potato"
+      ],
+      "portion": "500 g, serves 1",
+      "spice_level": "Medium",
+      "kind": "full"
+    },
+    {
+      "name": "Beef Nihari",
+      "section": "Main Courses",
+      "page": 3,
+      "price_pkr": 2150,
+      "dietary": "Non-vegetarian",
+      "allergens": [
+        "gluten",
+        "dairy"
+      ],
+      "allergen_page": 4,
+      "description": "Beef shank slow-cooked overnight for 8 hours, garnished with ginger and green chilli.",
+      "ingredients": [
+        "beef shank",
+        "bone marrow",
+        "wheat flour",
+        "ghee",
+        "ginger",
+        "nihari spice mix"
+      ],
+      "portion": "450 g, serves 1",
+      "spice_level": "Medium",
+      "kind": "full"
+    },
+    {
+      "name": "Saffron Lamb Shank",
+      "section": "Main Courses",
+      "page": 3,
+      "price_pkr": 3950,
+      "dietary": "Non-vegetarian",
+      "allergens": [
+        "dairy",
+        "nuts"
+      ],
+      "allergen_page": 4,
+      "description": "Our signature dish: lamb shank braised for 4 hours in saffron and almond gravy.",
+      "ingredients": [
+        "lamb shank",
+        "saffron",
+        "yogurt",
+        "almonds",
+        "cardamom",
+        "onion"
+      ],
+      "portion": "1 shank (about 600 g), serves 1",
+      "spice_level": "Mild",
+      "signature": true,
+      "kind": "full"
+    },
+    {
+      "name": "Fish Tikka Masala",
+      "section": "Main Courses",
+      "page": 3,
+      "price_pkr": 2850,
+      "dietary": "Non-vegetarian",
+      "allergens": [
+        "fish",
+        "dairy",
+        "mustard"
+      ],
+      "allergen_page": 4,
+      "description": "Tandoor-grilled fish in a spiced tomato and mustard masala.",
+      "ingredients": [
+        "boneless sole fillet",
+        "yogurt",
+        "tomato",
+        "mustard seeds",
+        "lemon",
+        "red chilli"
+      ],
+      "portion": "400 g, serves 1",
+      "spice_level": "Medium-Hot",
+      "kind": "full"
+    },
+    {
+      "name": "Palak Paneer",
+      "section": "Main Courses",
+      "page": 3,
+      "price_pkr": 1550,
+      "dietary": "Vegetarian",
+      "allergens": [
+        "dairy"
+      ],
+      "allergen_page": 4,
+      "description": "Cottage cheese cubes in a smooth spinach and garlic gravy.",
+      "ingredients": [
+        "spinach",
+        "paneer",
+        "cream",
+        "garlic",
+        "green chilli"
+      ],
+      "portion": "350 g, serves 1",
+      "spice_level": "Mild",
+      "kind": "full"
+    },
+    {
+      "name": "Daal Makhani",
+      "section": "Main Courses",
+      "page": 3,
+      "price_pkr": 1250,
+      "dietary": "Vegetarian",
+      "allergens": [
+        "dairy"
+      ],
+      "allergen_page": 4,
+      "description": "Black lentils and kidney beans simmered overnight with butter and cream.",
+      "ingredients": [
+        "black lentils",
+        "kidney beans",
+        "butter",
+        "cream",
+        "tomato"
+      ],
+      "portion": "350 g, serves 1",
+      "spice_level": "Mild",
+      "kind": "full"
+    },
+    {
+      "name": "Chana Masala",
+      "section": "Main Courses",
+      "page": 3,
+      "price_pkr": 1150,
+      "dietary": "Vegan",
+      "allergens": [],
+      "allergen_page": 4,
+      "description": "Chickpeas cooked with onion, tomato and dried pomegranate seeds.",
+      "ingredients": [
+        "chickpeas",
+        "onion",
+        "tomato",
+        "ginger",
+        "dried pomegranate seeds",
+        "sunflower oil"
+      ],
+      "portion": "350 g, serves 1",
+      "spice_level": "Medium",
+      "kind": "full"
+    },
+    {
+      "name": "Plain Naan",
+      "section": "Breads and Sides",
+      "page": 3,
+      "price_pkr": 150,
+      "dietary": "Vegetarian",
+      "allergens": [
+        "gluten",
+        "dairy"
+      ],
+      "allergen_page": 4,
+      "kind": "side"
+    },
+    {
+      "name": "Garlic Naan",
+      "section": "Breads and Sides",
+      "page": 3,
+      "price_pkr": 250,
+      "dietary": "Vegetarian",
+      "allergens": [
+        "gluten",
+        "dairy"
+      ],
+      "allergen_page": 4,
+      "kind": "side"
+    },
+    {
+      "name": "Tandoori Roti",
+      "section": "Breads and Sides",
+      "page": 3,
+      "price_pkr": 100,
+      "dietary": "Vegan",
+      "allergens": [
+        "gluten"
+      ],
+      "allergen_page": 4,
+      "kind": "side"
+    },
+    {
+      "name": "Steamed Basmati Rice",
+      "section": "Breads and Sides",
+      "page": 3,
+      "price_pkr": 450,
+      "dietary": "Vegan",
+      "allergens": [],
+      "allergen_page": 4,
+      "kind": "side"
+    },
+    {
+      "name": "Mint Raita",
+      "section": "Breads and Sides",
+      "page": 3,
+      "price_pkr": 250,
+      "dietary": "Vegetarian",
+      "allergens": [
+        "dairy"
+      ],
+      "allergen_page": 4,
+      "kind": "side"
+    },
+    {
+      "name": "Gulab Jamun",
+      "section": "Desserts",
+      "page": 4,
+      "price_pkr": 550,
+      "dietary": "Vegetarian",
+      "allergens": [
+        "dairy",
+        "gluten"
+      ],
+      "allergen_page": 4,
+      "description": "Warm milk dumplings soaked in cardamom and rose syrup.",
+      "ingredients": [
+        "milk solids",
+        "wheat flour",
+        "sugar syrup",
+        "cardamom",
+        "rose water"
+      ],
+      "serving": "3 pieces",
+      "kind": "full"
+    },
+    {
+      "name": "Saffron Kheer",
+      "section": "Desserts",
+      "page": 4,
+      "price_pkr": 650,
+      "dietary": "Vegetarian",
+      "allergens": [
+        "dairy",
+        "nuts"
+      ],
+      "allergen_page": 4,
+      "description": "Slow-cooked rice pudding with saffron, topped with pistachio and almond.",
+      "ingredients": [
+        "rice",
+        "milk",
+        "sugar",
+        "saffron",
+        "pistachio",
+        "almond"
+      ],
+      "serving": "1 bowl",
+      "kind": "full"
+    },
+    {
+      "name": "Gajar ka Halwa",
+      "section": "Desserts",
+      "page": 4,
+      "price_pkr": 750,
+      "dietary": "Vegetarian",
+      "allergens": [
+        "dairy",
+        "nuts"
+      ],
+      "allergen_page": 4,
+      "description": "Grated carrot pudding with ghee and khoya. Seasonal: available November to February only.",
+      "ingredients": [
+        "carrot",
+        "milk",
+        "ghee",
+        "khoya",
+        "sugar",
+        "cashew nuts"
+      ],
+      "serving": "1 bowl",
+      "kind": "full"
+    },
+    {
+      "name": "Kulfi Falooda",
+      "section": "Desserts",
+      "page": 4,
+      "price_pkr": 850,
+      "dietary": "Vegetarian",
+      "allergens": [
+        "dairy",
+        "nuts",
+        "gluten"
+      ],
+      "allergen_page": 4,
+      "description": "Pistachio kulfi served over vermicelli, basil seeds and rose syrup.",
+      "ingredients": [
+        "kulfi (milk, pistachio)",
+        "wheat vermicelli",
+        "basil seeds",
+        "rose syrup"
+      ],
+      "serving": "1 glass",
+      "kind": "full"
+    },
+    {
+      "name": "Mango Sorbet",
+      "section": "Desserts",
+      "page": 4,
+      "price_pkr": 600,
+      "dietary": "Vegan",
+      "allergens": [],
+      "allergen_page": 4,
+      "description": "Dairy-free sorbet made from Sindhri mangoes.",
+      "ingredients": [
+        "mango pulp",
+        "sugar",
+        "lime juice"
+      ],
+      "serving": "2 scoops",
+      "kind": "full"
+    },
+    {
+      "name": "Mint Lemonade",
+      "section": "Beverages",
+      "page": 4,
+      "price_pkr": 450,
+      "dietary": "Vegan",
+      "allergens": [],
+      "allergen_page": 4,
+      "description": "Fresh lemon juice blended with mint and crushed ice.",
+      "ingredients": [
+        "lemon",
+        "mint",
+        "sugar",
+        "ice"
+      ],
+      "serving": "400 ml",
+      "kind": "full"
+    },
+    {
+      "name": "Sweet Lassi",
+      "section": "Beverages",
+      "page": 4,
+      "price_pkr": 450,
+      "dietary": "Vegetarian",
+      "allergens": [
+        "dairy"
+      ],
+      "allergen_page": 4,
+      "description": "Chilled churned yogurt drink, also available salted on request.",
+      "ingredients": [
+        "yogurt",
+        "milk",
+        "sugar"
+      ],
+      "serving": "400 ml",
+      "kind": "full"
+    },
+    {
+      "name": "Mango Lassi",
+      "section": "Beverages",
+      "page": 4,
+      "price_pkr": 550,
+      "dietary": "Vegetarian",
+      "allergens": [
+        "dairy"
+      ],
+      "allergen_page": 4,
+      "description": "Yogurt drink blended with mango pulp.",
+      "ingredients": [
+        "yogurt",
+        "mango pulp",
+        "milk",
+        "sugar"
+      ],
+      "serving": "400 ml",
+      "kind": "full"
+    },
+    {
+      "name": "Kashmiri Chai",
+      "section": "Beverages",
+      "page": 4,
+      "price_pkr": 500,
+      "dietary": "Vegetarian",
+      "allergens": [
+        "dairy",
+        "nuts"
+      ],
+      "allergen_page": 4,
+      "description": "Pink tea brewed with green tea leaves, topped with crushed nuts.",
+      "ingredients": [
+        "green tea leaves",
+        "milk",
+        "baking soda",
+        "pistachio",
+        "almond"
+      ],
+      "serving": "1 cup",
+      "kind": "full"
+    },
+    {
+      "name": "Doodh Patti Chai",
+      "section": "Beverages",
+      "page": 4,
+      "price_pkr": 350,
+      "dietary": "Vegetarian",
+      "allergens": [
+        "dairy"
+      ],
+      "allergen_page": 4,
+      "description": "Strong black tea boiled in milk with cardamom.",
+      "ingredients": [
+        "black tea",
+        "milk",
+        "cardamom",
+        "sugar"
+      ],
+      "serving": "1 cup",
+      "kind": "full"
+    },
+    {
+      "name": "Fresh Lime Soda",
+      "section": "Beverages",
+      "page": 4,
+      "price_pkr": 400,
+      "dietary": "Vegan",
+      "allergens": [],
+      "allergen_page": 4,
+      "description": "Fresh lime with soda water, served sweet or salted.",
+      "ingredients": [
+        "lime",
+        "soda water",
+        "sugar or salt"
+      ],
+      "serving": "330 ml",
+      "kind": "full"
+    }
+  ],
+  "other_drinks": {
+    "text": "Soft drinks (330 ml can) PKR 250. Mineral water (1.5 litre) PKR 200.",
+    "page": 4
+  },
+  "allergen_sentences": {
+    "page": 4,
+    "sentences": [
+      "Starters and soups: Vegetable Samosa contains: gluten. Chicken Seekh Kebab Bites contains: egg. Paneer Tikka contains: dairy, mustard. Dahi Bhalla contains: dairy. Fish Pakora contains: fish, egg. Chicken Corn Soup contains: egg, soy, gluten. Aloo Chaat, Lentil Shorba, Mutton Yakhni Shorba contain none of the listed allergens.",
+      "Main courses: Chicken Karahi contains: dairy, nuts. Mutton Karahi contains: dairy. Butter Chicken contains: dairy, nuts. Chicken Biryani contains: dairy. Beef Nihari contains: gluten, dairy. Saffron Lamb Shank contains: dairy, nuts. Fish Tikka Masala contains: fish, dairy, mustard. Palak Paneer contains: dairy. Daal Makhani contains: dairy. Chana Masala contains none of the listed allergens.",
+      "Breads and sides: Plain Naan contains: gluten, dairy. Garlic Naan contains: gluten, dairy. Tandoori Roti contains: gluten. Mint Raita contains: dairy. Steamed Basmati Rice contains none of the listed allergens.",
+      "Desserts: Gulab Jamun contains: dairy, gluten. Saffron Kheer contains: dairy, nuts. Gajar ka Halwa contains: dairy, nuts. Kulfi Falooda contains: dairy, nuts, gluten. Mango Sorbet contains none of the listed allergens.",
+      "Beverages: Sweet Lassi contains: dairy. Mango Lassi contains: dairy. Kashmiri Chai contains: dairy, nuts. Doodh Patti Chai contains: dairy. Mint Lemonade, Fresh Lime Soda contain none of the listed allergens."
+    ]
+  },
+  "policies": {
+    "page": 5,
+    "Delivery area": [
+      "We deliver within an 8 km radius of the restaurant in Lahore.",
+      "Areas covered: Gulberg, DHA Phases 1 to 5, Model Town, Garden Town, Cantt, Johar Town and Faisal Town.",
+      "Orders outside the 8 km radius cannot be delivered, but self-pickup is available.",
+      "Delivery hours are 12:30 PM to 10:30 PM every day."
+    ],
+    "Delivery fee and minimum order": [
+      "The minimum order for delivery is PKR 1,500.",
+      "Delivery fee is PKR 150 for distances up to 3 km and PKR 250 for 3 to 8 km.",
+      "Delivery is free for orders above PKR 5,000."
+    ],
+    "Delivery time": [
+      "Standard delivery time is 45 to 60 minutes.",
+      "During peak hours (Friday and Saturday, 7:30 PM to 10:30 PM) and during rain, delivery may take up to 75 minutes.",
+      "Orders can be placed by phone, WhatsApp or on our website."
+    ],
+    "Refund and cancellation policy": [
+      "Orders can be cancelled free of charge within 5 minutes of placing them.",
+      "After food preparation has started, a cancellation charge of 50 percent of the order value applies.",
+      "Orders cannot be cancelled once they have been dispatched for delivery.",
+      "Wrong, missing or damaged items must be reported within 2 hours of delivery with a photo; we will replace the item or give a full refund for that item.",
+      "Card and digital wallet refunds are returned to the original payment method within 5 to 7 business days. Cash orders are refunded by bank transfer or as store credit within 3 business days.",
+      "We do not give refunds for change of mind or spice preference when the dish matches the menu description."
+    ],
+    "Payment methods": [
+      "We accept cash, Visa and Mastercard debit and credit cards, JazzCash, Easypaisa and bank transfer.",
+      "Card payment on delivery is available on request when placing the order.",
+      "Prices on this menu exclude Punjab sales tax: 16 percent on cash payments and 5 percent on card or digital payments."
+    ],
+    "Catering": [
+      "We cater events in Lahore for 30 to 500 guests.",
+      "Per-head packages: Silver PKR 2,800, Gold PKR 3,800 and Saffron Royal PKR 5,200.",
+      "A live BBQ station can be added for PKR 45,000.",
+      "Catering must be booked at least 7 days in advance with a 30 percent advance payment. The advance is non-refundable if the event is cancelled less than 72 hours before it starts."
+    ],
+    "Loyalty program": [
+      "Our loyalty program is called Saffron Circle. Sign up for free with your mobile number.",
+      "Members earn 1 point for every PKR 100 spent. 100 points can be redeemed for PKR 500 off.",
+      "Points expire 12 months after they are earned.",
+      "Members get a free dessert during their birthday month.",
+      "Members who spend PKR 50,000 or more in a calendar year become Gold members and get 10 percent off dine-in bills.",
+      "Loyalty discounts cannot be combined with other promotions."
+    ]
+  },
+  "not_on_menu": [
+    "sushi",
+    "pizza",
+    "alcohol",
+    "beer",
+    "wine",
+    "burgers",
+    "pasta",
+    "ramen",
+    "pork"
+  ]
+}

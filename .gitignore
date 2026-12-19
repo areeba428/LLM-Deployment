@@ -1,0 +1,52 @@
+# ---------------------------------------------------------------- secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+kubeconfig*
+k8s/**/*secret*.local.yaml
+
+# ---------------------------------------------------------------- models / weights (never commit)
+models/
+adapters/
+hf_cache/
+.cache/
+*.safetensors
+*.bin
+*.gguf
+*.pt
+*.pth
+*.onnx
+*.ckpt
+
+# ---------------------------------------------------------------- MLflow
+mlruns/
+mlartifacts/
+mlflow.db
+*.db
+
+# ---------------------------------------------------------------- vector store
+chroma_data/
+chroma/
+*.sqlite3
+
+# ---------------------------------------------------------------- Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# ---------------------------------------------------------------- tooling / OS
+jenkins_home/
+.vscode/
+.idea/
+*.log
+*.Zone.Identifier
+.DS_Store
