@@ -75,3 +75,21 @@ def test_keyword_rescue_between_floor_and_threshold():
     assert gate_decision("Can I order and serve it?", [make_chunk("You can order online", sim=0.3)], 0.35) == "refused"
     # below the floor nothing rescues
     assert gate_decision("JazzCash?", [make_chunk("JazzCash", sim=0.1)], 0.35) == "refused"
+
+
+def test_unsupported_negative_claim_becomes_refusal(fake_embedder):
+    from app.rag.prompts import unsupported_negative_claim
+    ctx = [make_chunk("[Main Courses] Chicken Karahi - PKR 2,450", page=3)]
+    assert unsupported_negative_claim("No, we do not serve sushi at Saffron Table (Page 3).", ctx)
+    assert unsupported_negative_claim("Sorry, we don't have pepperoni pizza.", ctx)
+    # grounded negatives and normal answers are left alone
+    assert not unsupported_negative_claim("We do not serve Chicken Karahi on Mondays.", ctx)
+    assert not unsupported_negative_claim("No, the Aloo Chaat does not contain nuts (Page 4).", ctx)
+    assert not unsupported_negative_claim("The Chicken Karahi costs PKR 2,450 (Page 3).", ctx)
+
+    before = metric("rag_refusals_total", reason="ungrounded")
+    gen = FakeGenerator(answer="No, we do not serve sushi at Saffron Table (Page 3).")
+    res = _pipeline(fake_embedder, gen, threshold=0.0).answer("Do you serve sushi with chicken karahi?")
+    assert res.refused and res.refusal_reason == "ungrounded" and res.answer == refusal_text(NAME)
+    assert res.cited_pages == []
+    assert metric("rag_refusals_total", reason="ungrounded") == before + 1

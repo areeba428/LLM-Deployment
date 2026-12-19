@@ -32,7 +32,7 @@ class RagResult:
     question: str
     answer: str
     refused: bool
-    refusal_reason: str | None = None          # "low_similarity" | "model" | None
+    refusal_reason: str | None = None          # "low_similarity" | "model" | "ungrounded" | None
     chunks: list[RetrievedChunk] = field(default_factory=list)
     cited_pages: list[int] = field(default_factory=list)
     top_similarity: float | None = None

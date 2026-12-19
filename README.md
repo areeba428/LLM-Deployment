@@ -151,9 +151,17 @@ refusals of out-of-scope questions already work, because they never call the mod
    out-of-domain ones 0.07-0.25. Between `KEYWORD_FLOOR` (0.15) and the threshold, a distinctive
    question word found verbatim in a retrieved chunk still reaches the LLM. This rescues names the
    embedding model doesn't know, e.g. "Do you accept JazzCash?" scores 0.23.
-2. *Grounded prompt:* on-topic questions about things not on the menu ("Do you serve sushi?" scores
-   0.385) pass the gate, so the model is instructed, and fine-tuned in Task 3, to reply with the
-   exact refusal sentence when the context lacks the answer.
+2. *Grounded prompt + LoRA:* on-topic questions about things not on the menu ("Do you have pasta?" scores 0.353)
+   pass the gate, so the model is instructed, and fine-tuned, to reply with the exact refusal sentence.
+3. *Grounding check:* if the model still claims "we do not serve/have X" and X appears nowhere in the retrieved
+   passages, the claim isn't supported by the PDF (even if the model adds a page citation), so the app replaces it
+   with the refusal (`rag_refusals_total{reason="ungrounded"}`). Live example: "Do you serve sushi?"
+
+| Question | Refused by |
+|---|---|
+| "What is the capital of France?", "Can I order a pepperoni pizza?" | 1. similarity gate (no LLM call) |
+| "Do you have pasta?" | 2. LoRA model's refusal sentence |
+| "Do you serve sushi?" | 3. grounding check ("No, we do not serve sushi (Page 3)" was not supported) |
 
 ### 5. Fine-tune, register and serve the model (MLflow)
 
@@ -216,7 +224,13 @@ curl -s localhost:8080/metrics | grep ^model_
   Dynamic int8 also quantizes *activations* at runtime, and Qwen2.5's MLP `down_proj` input has huge outlier
   activations, so that layer must stay fp32 (`KEEP_FP32` in `mlflow/qwen_pyfunc.py`). Loading also forces a
   garbage collection after each layer; without it, leftover fp32 copies pushed RAM to 7.9 GB.
-  `torch.ao.quantization` is deprecated upstream (moving to `torchao`) but works in the pinned torch 2.16. If you need
+- *LoRA merge at load time, layer by layer in fp32:* merging the whole model up front in bf16 peaked at 5.9 GB
+  and the lost precision gave a wrong price ("PKR 4,650 for half kg"). Merging each layer's adapter in fp32 just
+  before quantizing that layer peaks at **3.8 GB**, loads in about 40 s, and matches the bf16+LoRA reference answers.
+- *Measured results:* LoRA vs base on the 26 held-out questions (Colab, bf16): citation accuracy 0.15 -> 1.00,
+  refusal accuracy 0.00 -> 0.67, fact accuracy 0.80 -> 0.90, false refusals 0 -> 0. Known weakness: list questions
+  ("Which desserts contain nuts?") tend to name only one matching item.
+- `torch.ao.quantization` is deprecated upstream (moving to `torchao`) but works in the pinned torch 2.16. If you need
   more speed, a GGUF build with llama.cpp is the next step.
 - *Metrics wrapper:* `mlflow models serve` has no Prometheus endpoint, so a FastAPI sidecar proxies `/invocations` and
   exposes `/metrics` (`model_requests_total`, `model_request_latency_seconds`, `model_errors_total`,

@@ -24,7 +24,7 @@ RETRIEVAL_LATENCY = Histogram("rag_retrieval_latency_seconds", "Embedding + Chro
                               buckets=(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5))
 GENERATION_LATENCY = Histogram("rag_generation_latency_seconds", "Model serving call latency",
                                buckets=LATENCY_BUCKETS)
-REFUSALS = Counter("rag_refusals_total", "Refused questions", ["reason"])  # low_similarity|model
+REFUSALS = Counter("rag_refusals_total", "Refused questions", ["reason"])  # low_similarity|model|ungrounded
 ERRORS = Counter("rag_errors_total", "Errors while answering", ["stage"])  # retrieval|generation
 TOP_SIMILARITY = Histogram("rag_top_similarity", "Cosine similarity of the best retrieved chunk "
                            "(useful for tuning SIMILARITY_THRESHOLD)",

@@ -70,3 +70,22 @@ def is_refusal(answer: str, restaurant_name: str) -> bool:
     a = answer.strip().lower()
     return refusal_text(restaurant_name).lower() in a or "don't have that information" in a \
         or "do not have that information" in a
+
+
+# "We do not serve sushi" is a claim about something absent from the menu. If the item never appears in
+# the retrieved context, the PDF does not support the claim (even when the model adds a page citation),
+# so the app replaces it with the standard refusal.
+_NEG_CLAIM_RE = re.compile(
+    r"\b(?:do not|don't|does not|doesn't)\s+(?:serve|have|offer|sell|carry|make)\s+"
+    r"([a-z][a-z \-]{1,40}?)(?=\s+(?:at|on|in|here|for)\b|[.,!;(]|$)", re.IGNORECASE)
+_FILLER = {"any", "the", "a", "an", "alcoholic", "items", "item", "dishes", "dish", "food", "drinks", "beverages"}
+
+
+def unsupported_negative_claim(answer: str, chunks: Sequence[RetrievedChunk]) -> bool:
+    """True if the answer says "we do not serve X" but X is not mentioned anywhere in the context."""
+    context = " ".join(c.text.lower() for c in chunks)
+    for m in _NEG_CLAIM_RE.finditer(answer):
+        words = [w for w in re.findall(r"[a-z]+", m.group(1).lower()) if len(w) > 2 and w not in _FILLER]
+        if words and not any(re.search(rf"\b{re.escape(w)}", context) for w in words):
+            return True
+    return False

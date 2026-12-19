@@ -42,8 +42,9 @@ def render_result(res) -> None:
         st.caption(f"Details: {res.error}")
     elif res.refused:
         st.warning(res.answer)
-        why = ("no menu passage was similar enough" if res.refusal_reason == "low_similarity"
-               else "the model found no answer in the retrieved passages")
+        why = {"low_similarity": "no menu passage was similar enough",
+               "ungrounded": "the model's claim is not supported by the menu passages"}.get(
+            res.refusal_reason, "the model found no answer in the retrieved passages")
         st.caption(f"Refused: {why}.")
     else:
         st.markdown(res.answer)

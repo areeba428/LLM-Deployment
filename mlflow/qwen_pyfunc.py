@@ -45,8 +45,24 @@ DEFAULT_BASE = "Qwen/Qwen2.5-1.5B-Instruct"
 KEEP_FP32 = {"down_proj"}
 
 
-def quantize_int8_layerwise(model) -> None:
-    """Per-channel dynamic int8 for every decoder Linear except KEEP_FP32, one layer at a time."""
+def merge_lora_into_layer(layer) -> None:
+    """Merge every LoRA wrapper inside one decoder layer into its base Linear and unwrap it (in place)."""
+    from peft.tuners.lora import LoraLayer
+
+    for name, mod in list(layer.named_modules()):
+        if isinstance(mod, LoraLayer):
+            mod.merge()
+            parent_name, _, attr = name.rpartition(".")
+            setattr(layer.get_submodule(parent_name) if parent_name else layer, attr, mod.get_base_layer())
+
+
+def quantize_int8_layerwise(model, merge_lora: bool = False) -> None:
+    """Per-channel dynamic int8 for every decoder Linear except KEEP_FP32, one layer at a time.
+
+    merge_lora=True: the model still contains PEFT LoRA wrappers; each layer's adapter is merged in fp32
+    right before that layer is quantized. Merging the whole model up front in bf16 peaked at 5.9 GB and
+    loses precision; layer-by-layer fp32 merging keeps the peak about the same as the base model.
+    """
     import ctypes
     import gc
 
@@ -65,6 +81,8 @@ def quantize_int8_layerwise(model) -> None:
 
     for layer in model.model.layers:
         layer.float()
+        if merge_lora:
+            merge_lora_into_layer(layer)
         targets = {name: per_channel_dynamic_qconfig for name, mod in layer.named_modules()
                    if isinstance(mod, torch.nn.Linear) and name.split(".")[-1] not in KEEP_FP32}
         quantize_dynamic(layer, targets, dtype=torch.qint8, inplace=True)
@@ -95,16 +113,21 @@ class QwenRagModel(PythonModel):
             base_id, dtype=torch.float32 if quant == "fp32" else torch.bfloat16, low_cpu_mem_usage=True)
 
         adapter_dir = (context.artifacts or {}).get("adapter")
-        if adapter_dir and os.path.exists(os.path.join(adapter_dir, "adapter_config.json")):
+        has_adapter = bool(adapter_dir) and os.path.exists(os.path.join(adapter_dir, "adapter_config.json"))
+        if has_adapter:
             from peft import PeftModel
-            model = PeftModel.from_pretrained(model, adapter_dir).merge_and_unload()
+            peft_model = PeftModel.from_pretrained(model, adapter_dir)
+            if quant == "int8":
+                model = peft_model.base_model.model          # still has LoRA wrappers; merged per layer below
+            else:
+                model = peft_model.merge_and_unload()        # merged in memory, never written to disk
             self.variant = "lora"
         else:
             log.warning("No LoRA adapter in this model version: serving the BASE model (fallback).")
             self.variant = "base"
 
         if quant == "int8":
-            quantize_int8_layerwise(model)
+            quantize_int8_layerwise(model, merge_lora=has_adapter)
         model.eval()
         self.model, self.quant, self.base_id = model, quant, base_id
         self._lock = threading.Lock()  # one generation at a time (CPU-bound; avoids RAM spikes)

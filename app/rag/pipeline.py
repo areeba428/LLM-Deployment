@@ -6,7 +6,8 @@ import time
 from typing import Protocol
 
 from app import metrics as m
-from app.rag.prompts import build_messages, is_refusal, parse_cited_pages, refusal_text
+from app.rag.prompts import (build_messages, is_refusal, parse_cited_pages, refusal_text,
+                             unsupported_negative_claim)
 from app.rag.retriever import Retriever
 from app.rag.types import RagResult
 
@@ -70,5 +71,10 @@ class RagPipeline:
         if is_refusal(text, self.restaurant_name):
             res.refused, res.refusal_reason = True, "model"
             m.REFUSALS.labels(reason="model").inc()
+        elif unsupported_negative_claim(text, r.chunks):
+            # e.g. "No, we do not serve sushi (Page 3)" while page 3 never mentions sushi
+            res.refused, res.refusal_reason = True, "ungrounded"
+            res.answer = refusal_text(self.restaurant_name)
+            m.REFUSALS.labels(reason="ungrounded").inc()
         else:
             res.cited_pages = parse_cited_pages(text, valid_pages={c.page for c in r.chunks})
