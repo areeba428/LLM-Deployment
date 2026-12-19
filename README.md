@@ -383,8 +383,10 @@ Open http://localhost:8090 in Windows and log in with `JENKINS_ADMIN_USER` /
 The `kubeconfig-llm` credential is added in section 8, once Minikube is running.
 
 **Run it**: open `saffron-table` > *Build with Parameters*. Leave `DEPLOY` off for now. The
-first run can take a while: Docker Hub push of ~3 GB of new layers (one time; later builds
-only push the changed code layers), plus PyPI downloads for the test image.
+first successful run (build #3 here) took **31 min**, almost all of it the one-time Docker Hub
+upload (compressed: base 483 MB, app 698 MB, mlflow 631 MB, wrapper 484 MB, mostly shared
+layers) at ~0.5 MB/s. Build + Test from cache take about 1 minute; later pushes only upload
+changed code layers.
 
 **Trade-offs (honest)**
 
