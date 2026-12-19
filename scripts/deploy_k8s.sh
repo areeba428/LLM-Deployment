@@ -68,4 +68,16 @@ for d in chromadb mlflow model-serving model-wrapper app; do
   kubectl -n "$NS" rollout status "deployment/$d" --timeout=15m
 done
 kubectl -n "$NS" get pods -o wide
+
+# 6. Remove older build tags from the node (keep this TAG and :latest). Images still used by a
+#    pod are refused by docker and simply stay; dangling layers go with `docker image prune`.
+if docker inspect "$PROFILE" >/dev/null 2>&1; then
+  old=$(docker exec "$PROFILE" docker images --format '{{.Repository}}:{{.Tag}}' \
+        | grep -E "^${REPO}/saffron-[a-z]+:" | grep -vE ":(${TAG}|latest)$" || true)
+  if [[ -n "$old" ]]; then
+    echo "== Removing old build tags from the node: $(echo $old)"
+    docker exec "$PROFILE" docker image rm $old >/dev/null 2>&1 || true
+    docker exec "$PROFILE" docker image prune -f >/dev/null
+  fi
+fi
 echo "== Deployed $TAG. Open the app: minikube -p $PROFILE service app -n $NS --url"

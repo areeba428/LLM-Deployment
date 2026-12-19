@@ -538,10 +538,15 @@ kubectl delete namespace saffron    # remove the app (and its PVC data)
 | Per pod | model-serving ~3.8 GiB real, mlflow 395 MiB, wrapper 41 MiB, chromadb 22 MiB, app ~0.6 GiB |
 | Answers | 20-31 s with the model on 3 CPUs; gate refusals instantly |
 | Restarts | 0 |
+| Jenkins build #4 (Build, Test, Push, Deploy) | 4 min 37 s; all pods on tag `4`, 0 restarts |
 
 So the 6 GB profile works, with ~1 GB of headroom for Task 7 (Prometheus + Grafana). Because
 of that, `app` and `model-serving` use the `Recreate` strategy: a second pod during a rolling
 update would not fit. Expect a short outage (app: seconds; model: about a minute) per deploy.
+
+Known answer error seen after build #4: "What time do you close on Saturday?" was answered
+with the Eid holiday closures instead of 12:00 AM (midnight). Same int8 / LoRA limitation as in
+section 6, not a deployment problem.
 
 Note: `kubectl apply -k k8s/` deploys the `:latest` tags. After Jenkins deployed build N, use
 `scripts/deploy_k8s.sh N` to re-apply the same build.

@@ -22,6 +22,12 @@ jobs:
       pipelineJob('saffron-table') {
         description('Build, test, push and deploy the Saffron Table RAG assistant (Jenkinsfile in the repo).')
         logRotator { numToKeep(10) }
+        // Same parameters as the Jenkinsfile. Declared here too because JCasC re-creates the job on
+        // every Jenkins start, which would otherwise drop them until the next build has run.
+        parameters {
+          booleanParam('PUSH', true, 'Push the images to Docker Hub (needs the dockerhub-creds credential).')
+          booleanParam('DEPLOY', true, 'Deploy to the Minikube "llm" profile (needs it running and the kubeconfig-llm credential).')
+        }
         definition {
           cpsScm {
             scm {
