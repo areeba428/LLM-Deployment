@@ -50,3 +50,7 @@ jenkins_home/
 *.log
 *.Zone.Identifier
 .DS_Store
+
+# LoRA adapter downloaded from Colab (lives in MLflow, not git)
+mlflow/adapter/
+*.zip

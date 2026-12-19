@@ -1,0 +1,5 @@
+# Thin FastAPI proxy in front of MLflow model serving that exposes Prometheus /metrics (pinned).
+fastapi==0.168.3
+uvicorn==0.58.0
+httpx==0.29.0
+prometheus-client==0.27.0

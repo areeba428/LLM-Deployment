@@ -1,0 +1,9 @@
+# MLflow tracking server, model logging/registration and pyfunc model serving (pinned).
+# torch is installed separately from the CPU-only index:
+#   pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.16.0
+# torch 2.16 is pinned on purpose: int8 uses torch.ao.quantization.quantize_dynamic, which is
+# deprecated upstream (moving to torchao) but still works in 2.16.
+mlflow==3.18.2
+transformers==5.27.1
+peft==0.22.0
+accelerate==1.16.0

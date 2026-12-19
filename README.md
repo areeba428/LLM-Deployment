@@ -69,7 +69,7 @@ one GPU step and runs on Google Colab.
 - [x] Phase 1: menu PDF + facts JSON
 - [x] Task 1: repository setup
 - [x] Task 2: application (Streamlit, ingestion, retrieval + refusal gate, metrics, tests)
-- [ ] Task 3: MLflow (dataset, LoRA, registry, serving)
+- [x] Task 3: MLflow (dataset, Colab LoRA, tracking, registry, int8 CPU serving, metrics wrapper)
 - [ ] Task 4: Docker / Compose
 - [ ] Task 5: Jenkins
 - [ ] Task 6: Kubernetes (Minikube)
@@ -155,15 +155,85 @@ refusals of out-of-scope questions already work, because they never call the mod
    0.385) pass the gate, so the model is instructed, and fine-tuned in Task 3, to reply with the
    exact refusal sentence when the context lacks the answer.
 
-### 5. Run locally with Docker Compose
+### 5. Fine-tune, register and serve the model (MLflow)
+
+```
+mlflow/build_dataset.py ─► mlflow/data/{train,eval}.jsonl ─► notebooks/lora_finetune_colab.ipynb (Colab L4)
+        ─► saffron_lora_adapter.zip ─► mlflow/adapter/ ─► register_model.py ─► MLflow Registry
+        (qwen-restaurant-assistant@production) ─► mlflow models serve :5001 ─► FastAPI wrapper :8080 ─► app
+```
+
+```bash
+.venv/bin/pip install --no-cache-dir -r mlflow/requirements.txt -r mlflow/wrapper/requirements.txt
+
+# 1. Dataset (80 train / 26 eval, ~20% refusals; same prompts and retrieved context as serving)
+.venv/bin/python mlflow/build_dataset.py
+
+# 2. Colab (L4): open notebooks/lora_finetune_colab.ipynb, upload ONLY these two files into /content:
+#      mlflow/data/train.jsonl -> /content/train.jsonl
+#      mlflow/data/eval.jsonl  -> /content/eval.jsonl
+#    (the first cell stops with a clear error if either is missing), then Run all; it downloads saffron_lora_adapter.zip
+mkdir -p /mnt/c/Users/areeb/Downloads/colab_upload && cp mlflow/data/{train,eval}.jsonl notebooks/lora_finetune_colab.ipynb /mnt/c/Users/areeb/Downloads/colab_upload/
+python3 -m zipfile -e /mnt/c/Users/areeb/Downloads/saffron_lora_adapter.zip mlflow/adapter/
+
+# 3. Tracking server + registry (terminal 1) -> UI at http://localhost:5000
+mlflow/start_tracking_server.sh
+
+# 4. Log + register (uses mlflow/adapter/; with no adapter it registers the BASE model, so you're never blocked)
+.venv/bin/python mlflow/register_model.py
+
+# 5. Serve (terminal 2) and start the metrics wrapper (terminal 3)
+mlflow/serve_model.sh
+.venv/bin/uvicorn main:app --app-dir mlflow/wrapper --host 0.0.0.0 --port 8080
+```
+
+Sample request (through the wrapper; use port 5001 to hit MLflow directly):
+
+```bash
+curl -s localhost:8080/invocations -H 'Content-Type: application/json' -d '{
+  "dataframe_records": [{
+    "system_prompt": "You are the customer assistant for Saffron Table. Answer only from the CONTEXT and cite pages as (Page N).",
+    "user_prompt": "CONTEXT:\n[Page 3] Chicken Karahi - Half kg (serves 2) PKR 2,450; Full kg (serves 4) PKR 4,650\n\nQUESTION: How much is the Chicken Karahi?"
+  }],
+  "params": {"max_new_tokens": 96}
+}'
+# -> {"predictions": ["The Chicken Karahi costs PKR 2,450 for half kg ... (Page 3)."]}
+curl -s localhost:8080/metrics | grep ^model_
+```
+
+**Design notes**
+- *No merged copy on disk:* MLflow stores the code, the adapter (~35 MB) and the base model ID. At load time the base
+  model comes from the shared Hugging Face cache (`HF_HOME`, downloaded once), the adapter is merged in memory, and
+  the model is quantized to **int8** layer by layer. `QUANTIZATION=bf16|fp32` switches this.
+- *int8, measured on this laptop (i7-8th gen, real 450-510-token RAG prompts):*
+
+  | Variant | Output | Time per answer | Resident RAM |
+  |---|---|---|---|
+  | int8 on all linear layers (per-tensor or per-channel) | gibberish | - | 2.7 GB |
+  | **int8 per-channel, `down_proj` kept fp32 (used)** | correct | **11-18 s** | **3.7 GB** |
+  | bf16, no quantization | correct | ~58 s | ~0.4 GB anon + 3 GB file-mapped |
+
+  Dynamic int8 also quantizes *activations* at runtime, and Qwen2.5's MLP `down_proj` input has huge outlier
+  activations, so that layer must stay fp32 (`KEEP_FP32` in `mlflow/qwen_pyfunc.py`). Loading also forces a
+  garbage collection after each layer; without it, leftover fp32 copies pushed RAM to 7.9 GB.
+  `torch.ao.quantization` is deprecated upstream (moving to `torchao`) but works in the pinned torch 2.16. If you need
+  more speed, a GGUF build with llama.cpp is the next step.
+- *Metrics wrapper:* `mlflow models serve` has no Prometheus endpoint, so a FastAPI sidecar proxies `/invocations` and
+  exposes `/metrics` (`model_requests_total`, `model_request_latency_seconds`, `model_errors_total`,
+  `model_inflight_requests`, `model_upstream_up`) plus `/health`.
+- *Colab and MLflow:* Colab can't reach the MLflow server inside WSL, so the notebook logs to its own `mlruns` and puts a
+  `training_summary.json` (hyper-parameters, loss curve, base-vs-LoRA eval metrics) into the zip; `register_model.py`
+  replays it into the local tracking server in the same run as the registered model.
+
+### 6. Run locally with Docker Compose
 
 _Added in Task 4._
 
-### 6. Deploy to Minikube
+### 7. Deploy to Minikube
 
 _Added in Task 6._
 
-### 7. Monitoring
+### 8. Monitoring
 
 _Added in Task 7._
 
