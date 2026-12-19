@@ -52,16 +52,17 @@ one GPU step and runs on Google Colab.
 
 | Path | Contents |
 |---|---|
-| `app/` | Streamlit GUI, PDF ingestion, retrieval, generation client, Prometheus metrics |
-| `mlflow/` | Dataset builder, model logging/registration, serving wrapper |
+| `app/` | Streamlit GUI (`run.py` entry point), PDF ingestion, retrieval, generation client, Prometheus metrics |
+| `mlflow/` | Dataset builder, int8 pyfunc model, registration, serving wrapper; `adapter/` (gitignored) holds the LoRA adapter |
 | `notebooks/` | Colab notebook for LoRA fine-tuning |
 | `docker/` | Dockerfiles and `docker-compose.yml` |
-| `jenkins/` | Jenkinsfile and Jenkins container setup |
-| `k8s/` | Kubernetes manifests for Minikube |
-| `monitoring/` | Prometheus config, Grafana datasource and dashboard |
+| `Jenkinsfile`, `jenkins/` | Pipeline, and the Jenkins container (image, pinned plugins, configuration as code) |
+| `k8s/` | Kubernetes manifests for Minikube (kustomize) |
+| `k8s/monitoring/` | Prometheus config, Grafana provisioning and dashboard JSON |
 | `data/` | Menu PDF and `menu_facts.json` (generated) |
-| `tests/` | pytest suite |
-| `scripts/` | Setup, PDF generation and verification, disk checks, cleanup |
+| `tests/` | pytest suite (44 tests) |
+| `docs/PROJECT_SUMMARY.md` | One-page project summary: results, decisions, limits |
+| `scripts/` | Setup, PDF generation/verification, image build, deploy (app + monitoring), disk checks, cleanup |
 
 ## Status
 
